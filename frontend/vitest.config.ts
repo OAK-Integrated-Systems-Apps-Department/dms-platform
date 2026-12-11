@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -60,5 +61,9 @@ export default defineConfig({
     // DOM from one test leaks into the next, which is exactly the "multiple
     // elements found" failure this surfaced with.
     globals: true,
+    // Each worker is a whole jsdom + React runtime. On a many-core PC with modest free memory the default (one per
+    // core) made the heavy component tests intermittently exceed the 5s limit while passing alone in under 2s;
+    // capping at six keeps every test inside its limit, and a smaller CI machine still uses all of its own cores.
+    maxWorkers: Math.min(6, availableParallelism()),
   },
 })

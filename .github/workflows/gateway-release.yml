@@ -1,0 +1,404 @@
+name: Gateway release
+
+# The office scan gateway (backend/scan-gateway) is a separate program from dms-core. This tests it on every change and,
+# when a tag like  gateway-v1.4.0  is pushed, builds the NATIVE INSTALLERS clients download from DMS (Administration >
+# Scanners > Gateways), each with its own Java runtime:
+#     Windows  .msi        Ubuntu / Debian  .deb        Rocky / RHEL / Fedora  .rpm        macOS (Intel, Apple silicon)  .pkg
+# No zip, tar.gz or bare jar is published. Each installer is built on its own operating system (a Java runtime cannot be
+# cross-built) and then installed, run and uninstalled there as a smoke test.
+#
+# Release:   git tag gateway-v1.4.0 && git push origin gateway-v1.4.0
+# Install:   see docs/DMS-Scanner-Integration-Guide.md
+
+on:
+  pull_request:
+    paths:
+      - "backend/scan-gateway/**"
+      - ".github/workflows/gateway-release.yml"
+  push:
+    tags:
+      - "gateway-v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to stamp on manually built installers (e.g. 1.4.0-rc1)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Builds and tests the gateway. Nothing from here is published: clients receive installers only.
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17" # the oldest Java we support; the installers bundle a runtime linked from it
+          cache: maven
+          cache-dependency-path: backend/scan-gateway/pom.xml
+
+      - name: Version
+        id: v
+        shell: bash
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          case "$EVENT" in
+            push) version="${REF_NAME#gateway-v}" ;;
+            workflow_dispatch) version="$INPUT_VERSION" ;;
+            *) version="0.0.0-pr.${GITHUB_RUN_NUMBER}" ;;
+          esac
+          echo "$version" | grep -Eq '^[0-9A-Za-z][0-9A-Za-z._-]*$' || { echo "::error::bad version: $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        working-directory: backend/scan-gateway
+        run: mvn -B -ntp -Dgateway.version="${{ steps.v.outputs.version }}" verify
+
+      - name: The release script only lists native installers
+        run: python3 backend/scan-gateway/release-manifest-test.py
+
+  # Windows: DMS-Gateway-<version>-windows.msi. Built where the WiX toolset (which jpackage needs) is preinstalled. Installs
+  # for the signed-in user, so no administrator is needed. NOT code-signed: sign it with the organisation's certificate
+  # before handing it to clients or SmartScreen warns.
+  windows:
+    needs: build
+    runs-on: windows-2022 # image readme lists WiX Toolset 3.14.1, which jpackage needs for .msi
+    env:
+      # signing is optional; without it the .msi is built UNSIGNED and the release is marked as a pre-release
+      CERT_PFX_BASE64: ${{ secrets.WINDOWS_CODESIGN_PFX_BASE64 }}
+      CERT_PASSWORD: ${{ secrets.WINDOWS_CODESIGN_PASSWORD }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17" # the oldest Java we support; the installers bundle a runtime linked from it
+          cache: maven
+          cache-dependency-path: backend/scan-gateway/pom.xml
+
+      - name: Version
+        id: v
+        shell: bash
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          case "$EVENT" in
+            push) version="${REF_NAME#gateway-v}" ;;
+            workflow_dispatch) version="$INPUT_VERSION" ;;
+            *) version="0.0.0-pr.${GITHUB_RUN_NUMBER}" ;;
+          esac
+          echo "$version" | grep -Eq '^[0-9A-Za-z][0-9A-Za-z._-]*$' || { echo "::error::bad version: $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build the jar
+        shell: bash
+        working-directory: backend/scan-gateway
+        run: mvn -B -ntp -DskipTests -Dgateway.version="${{ steps.v.outputs.version }}" package
+
+      - name: Build the installer
+        shell: pwsh
+        working-directory: backend/scan-gateway
+        run: |
+          # jpackage looks for candle.exe/light.exe on PATH; the runner installs WiX 3 but may not put it there
+          if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue)) {
+            $wix = if ($env:WIX) { Join-Path $env:WIX "bin" } else { "${env:ProgramFiles(x86)}\WiX Toolset v3.14\bin" }
+            if (-not (Test-Path (Join-Path $wix "candle.exe"))) { throw "WiX 3 not found (looked in $wix)" }
+            $env:PATH = "$wix;$env:PATH"
+          }
+          ./package-windows.ps1 -Type msi -Version "${{ steps.v.outputs.version }}"
+
+      - name: Sign the installer (only when a certificate is configured)
+        if: env.CERT_PFX_BASE64 != ''
+        shell: pwsh
+        working-directory: backend/scan-gateway/target/package
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_PFX_BASE64))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
+            Where-Object { $_.FullName -match "\\x64\\" } | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw "signtool.exe not found" }
+          try {
+            & $signtool.FullName sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfx /p $env:CERT_PASSWORD (Get-Item *.msi).FullName
+            if ($LASTEXITCODE -ne 0) { throw "signing failed" }
+            & $signtool.FullName verify /pa (Get-Item *.msi).FullName
+            if ($LASTEXITCODE -ne 0) { throw "the signature does not verify" }
+          } finally { Remove-Item $pfx -Force -ErrorAction SilentlyContinue }
+
+      # Uploaded BEFORE the smoke test: the smoke test builds a throw-away newer package, which rewrites target/package.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dms-gateway-windows-${{ steps.v.outputs.version }}
+          path: backend/scan-gateway/target/package/*.msi
+          if-no-files-found: error
+
+      # Real install for the runner's user without administrator rights: install, bad pairing code, upgrade over a RUNNING
+      # gateway with a newer package, uninstall. Checks shortcuts, the Apps entry, the sign-in entry, the bundled Java and
+      # that the pairing folder survives. The same script runs on a developer PC (see windows-msi-smoke.ps1).
+      - name: Smoke test - install, upgrade, uninstall (real .msi)
+        shell: pwsh
+        working-directory: backend/scan-gateway
+        run: |
+          $release = Join-Path $env:RUNNER_TEMP "release.msi"
+          Copy-Item (Get-ChildItem target/package/*.msi | Select-Object -First 1).FullName $release
+          if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue)) {
+            $wix = if ($env:WIX) { Join-Path $env:WIX "bin" } else { "${env:ProgramFiles(x86)}\WiX Toolset v3.14\bin" }
+            $env:PATH = "$wix;$env:PATH"
+          }
+          ./package-windows.ps1 -Type msi -Version "999.0.0"   # newer than any real release: used only to test the upgrade
+          $newer = Join-Path $env:RUNNER_TEMP "newer.msi"
+          Copy-Item (Get-ChildItem target/package/*.msi | Select-Object -First 1).FullName $newer
+          ./windows-msi-smoke.ps1 -Msi $release -UpgradeMsi $newer
+
+  # Linux: .deb (Ubuntu / Debian) and .rpm (Rocky / RHEL / Fedora), x64 only. Built on Ubuntu; the .rpm is then installed
+  # for real in a Rocky Linux container. Not signed.
+  linux:
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [deb, rpm]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17" # the oldest Java we support; the installers bundle a runtime linked from it
+          cache: maven
+          cache-dependency-path: backend/scan-gateway/pom.xml
+
+      - name: Version
+        id: v
+        shell: bash
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          case "$EVENT" in
+            push) version="${REF_NAME#gateway-v}" ;;
+            workflow_dispatch) version="$INPUT_VERSION" ;;
+            *) version="0.0.0-pr.${GITHUB_RUN_NUMBER}" ;;
+          esac
+          echo "$version" | grep -Eq '^[0-9A-Za-z][0-9A-Za-z._-]*$' || { echo "::error::bad version: $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Packaging tools
+        run: sudo apt-get update && sudo apt-get install -y fakeroot rpm
+
+      - name: Build the jar and the installer
+        working-directory: backend/scan-gateway
+        run: |
+          mvn -B -ntp -DskipTests -Dgateway.version="${{ steps.v.outputs.version }}" package
+          ./package-native.sh "${{ matrix.kind }}" x64 "${{ steps.v.outputs.version }}"
+
+      - name: Smoke test (deb) - install, run, keep the pairing, uninstall
+        if: matrix.kind == 'deb'
+        working-directory: backend/scan-gateway/target/package
+        run: |
+          sudo apt-get install -y ./*.deb
+          launcher="$(dpkg -L dms-gateway | grep -E '/bin/DMS-Gateway$' | head -1)"
+          echo "launcher: $launcher"
+          mkdir -p "$HOME/.dms-gateway"; echo paired > "$HOME/.dms-gateway/keep-me.txt"   # the gateway keeps its pairing here (JVM user.home)
+          set +e; "$launcher" --pair BADCODE --url http://127.0.0.1:9; code=$?; set -e
+          test "$code" = 2 || { echo "expected exit code 2, got $code"; exit 1; }
+          sudo apt-get remove -y dms-gateway
+          test ! -e "$launcher" || { echo "program still there after uninstall"; exit 1; }
+          test -f "$HOME/.dms-gateway/keep-me.txt" || { echo "uninstall removed the pairing folder"; exit 1; }
+
+      - name: Smoke test (rpm) - install on Rocky Linux, run, keep the pairing, uninstall
+        if: matrix.kind == 'rpm'
+        working-directory: backend/scan-gateway/target/package
+        run: |
+          docker run --rm -v "$PWD:/pkg:ro" rockylinux:9 bash -ec '
+            dnf install -y /pkg/*.rpm
+            launcher="$(rpm -ql dms-gateway | grep -E "/bin/DMS-Gateway$" | head -1)"
+            echo "launcher: $launcher"
+            mkdir -p "$HOME/.dms-gateway"; echo paired > "$HOME/.dms-gateway/keep-me.txt"
+            set +e; "$launcher" --pair BADCODE --url http://127.0.0.1:9; code=$?; set -e
+            test "$code" = 2 || { echo "expected exit code 2, got $code"; exit 1; }
+            dnf remove -y dms-gateway
+            test ! -e "$launcher" || { echo "program still there after uninstall"; exit 1; }
+            test -f "$HOME/.dms-gateway/keep-me.txt" || { echo "uninstall removed the pairing folder"; exit 1; }
+          '
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dms-gateway-linux-${{ matrix.kind }}-${{ steps.v.outputs.version }}
+          path: backend/scan-gateway/target/package/*.${{ matrix.kind }}
+          if-no-files-found: error
+
+  # macOS: one .pkg per CPU, each built on a Mac of that CPU. Unsigned and not notarised unless MAC_SIGNING_KEY_NAME is
+  # provided by the owner (see the guide): Gatekeeper warns on an unsigned package.
+  macos:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-15 }       # Apple silicon
+          - { arch: x64, runner: macos-15-intel }   # Intel; GitHub offers this image only until August 2027
+    runs-on: ${{ matrix.runner }}
+    env:
+      # signing and notarising are optional; without them the .pkg is UNSIGNED and the release is marked as a pre-release.
+      # MAC_SIGNING_KEY_NAME is the organisation part of the certificate names, e.g. "Example Ltd (ABCDE12345)": jpackage
+      # needs both "Developer ID Application: <it>" and "Developer ID Installer: <it>" in the keychain.
+      MAC_CERTS_P12_BASE64: ${{ secrets.MAC_DEVELOPER_ID_P12_BASE64 }}
+      MAC_CERTS_PASSWORD: ${{ secrets.MAC_DEVELOPER_ID_P12_PASSWORD }}
+      MAC_SIGNING_KEY_NAME: ${{ secrets.MAC_SIGNING_KEY_NAME }}
+      NOTARY_APPLE_ID: ${{ secrets.APPLE_NOTARY_ID }}
+      NOTARY_TEAM_ID: ${{ secrets.APPLE_NOTARY_TEAM_ID }}
+      NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_APP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17" # the oldest Java we support; the installers bundle a runtime linked from it
+          cache: maven
+          cache-dependency-path: backend/scan-gateway/pom.xml
+
+      - name: Version
+        id: v
+        shell: bash
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          case "$EVENT" in
+            push) version="${REF_NAME#gateway-v}" ;;
+            workflow_dispatch) version="$INPUT_VERSION" ;;
+            *) version="0.0.0-pr.${GITHUB_RUN_NUMBER}" ;;
+          esac
+          echo "$version" | grep -Eq '^[0-9A-Za-z][0-9A-Za-z._-]*$' || { echo "::error::bad version: $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Import the signing certificates (only when configured)
+        if: env.MAC_CERTS_P12_BASE64 != ''
+        run: |
+          kc="$RUNNER_TEMP/signing.keychain-db"; pw="$(uuidgen)"
+          echo "$MAC_CERTS_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/certs.p12"
+          security create-keychain -p "$pw" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$pw" "$kc"
+          security import "$RUNNER_TEMP/certs.p12" -k "$kc" -P "$MAC_CERTS_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productsign -T /usr/bin/productbuild
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$pw" "$kc" > /dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/certs.p12"
+
+      - name: Build the jar and the installer
+        working-directory: backend/scan-gateway
+        run: |
+          mvn -B -ntp -DskipTests -Dgateway.version="${{ steps.v.outputs.version }}" package
+          # MAC_SIGNING_KEY_NAME unset or empty => package-native.sh builds an UNSIGNED package
+          ./package-native.sh pkg "${{ matrix.arch }}" "${{ steps.v.outputs.version }}"
+
+      - name: Notarise and staple (only when signed and Apple credentials are configured)
+        if: env.MAC_CERTS_P12_BASE64 != '' && env.NOTARY_APPLE_ID != ''
+        working-directory: backend/scan-gateway/target/package
+        run: |
+          pkg="$(ls ./*.pkg | head -1)"
+          xcrun notarytool submit "$pkg" --apple-id "$NOTARY_APPLE_ID" --team-id "$NOTARY_TEAM_ID" --password "$NOTARY_PASSWORD" --wait
+          xcrun stapler staple "$pkg"
+          xcrun stapler validate "$pkg"
+          spctl --assess --type install --verbose "$pkg"
+
+      - name: Smoke test - install, run from the installed place, keep the pairing, remove
+        working-directory: backend/scan-gateway/target/package
+        run: |
+          sudo installer -pkg ./*.pkg -target /
+          app="$(find /Applications -maxdepth 1 -name 'DMS*Gateway*.app' | head -1)"
+          echo "app: $app"
+          test -n "$app" || { echo "the app was not installed"; exit 1; }
+          bin="$(find "$app/Contents/MacOS" -type f -perm +111 -name 'DMS-Gateway*' | head -1)"
+          mkdir -p "$HOME/.dms-gateway"; echo paired > "$HOME/.dms-gateway/keep-me.txt"   # the gateway keeps its pairing here (JVM user.home)
+          set +e; "$bin" --pair BADCODE --url http://127.0.0.1:9; code=$?; set -e
+          test "$code" = 2 || { echo "expected exit code 2, got $code"; exit 1; }
+          "$bin" --remove-autostart
+          sudo rm -rf "$app"
+          test -f "$HOME/.dms-gateway/keep-me.txt" || { echo "removal took the pairing folder"; exit 1; }
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dms-gateway-macos-${{ matrix.arch }}-${{ steps.v.outputs.version }}
+          path: backend/scan-gateway/target/package/*.pkg
+          if-no-files-found: error
+
+  # One manifest and one checksum file for the whole release. The DMS offers a file only when its real SHA-256 equals the
+  # one written here. On a tag the release assets are published; whoever deploys DMS then copies them to the server with
+  # backend/scan-gateway/fetch-release.sh (using their own GitHub login - clients never see one).
+  release:
+    needs: [build, windows, linux, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      # a release is "production" only when Windows is signed and macOS is signed AND notarised
+      SIGNED_WINDOWS: ${{ secrets.WINDOWS_CODESIGN_PFX_BASE64 != '' }}
+      SIGNED_MACOS: ${{ secrets.MAC_DEVELOPER_ID_P12_BASE64 != '' && secrets.APPLE_NOTARY_ID != '' }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Version
+        id: v
+        shell: bash
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          case "$EVENT" in
+            push) version="${REF_NAME#gateway-v}" ;;
+            workflow_dispatch) version="$INPUT_VERSION" ;;
+            *) version="0.0.0-pr.${GITHUB_RUN_NUMBER}" ;;
+          esac
+          echo "$version" | grep -Eq '^[0-9A-Za-z][0-9A-Za-z._-]*$' || { echo "::error::bad version: $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: collected
+
+      - name: Gather the installers, write the manifest and checksums
+        run: |
+          mkdir release
+          find collected -type f \( -name 'DMS-Gateway-*.msi' -o -name 'DMS-Gateway-*.deb' -o -name 'DMS-Gateway-*.rpm' -o -name 'DMS-Gateway-*.pkg' \) -exec cp {} release/ \;
+          python3 backend/scan-gateway/release-manifest.py release "${{ steps.v.outputs.version }}"
+          # a release must carry every installer we promise: a missing one fails here, not on a client's screen
+          for f in windows.msi linux-x64.deb linux-x64.rpm macos-x64.pkg macos-arm64.pkg; do
+            ls release/DMS-Gateway-"${{ steps.v.outputs.version }}"-$f > /dev/null
+          done
+          ls -l release
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dms-gateway-release-${{ steps.v.outputs.version }}
+          path: release/
+          if-no-files-found: error
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/gateway-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flag=""; status="Signed and notarised: Windows and macOS."
+          if [ "$SIGNED_WINDOWS" != "true" ] || [ "$SIGNED_MACOS" != "true" ]; then
+            flag="--prerelease"
+            status="NOT PRODUCTION-READY: Windows signed=$SIGNED_WINDOWS, macOS signed and notarised=$SIGNED_MACOS. Unsigned installers make Windows SmartScreen and macOS Gatekeeper warn. Linux packages are never signed here."
+          fi
+          gh release create "${GITHUB_REF_NAME}" release/* $flag \
+            --title "DMS scan gateway ${{ steps.v.outputs.version }}" \
+            --notes "Native installers with their own Java runtime: Windows .msi, Ubuntu/Debian .deb, Rocky/RHEL/Fedora .rpm, macOS .pkg (Intel and Apple silicon). $status Clients download these from their DMS (Administration > Scanners > Gateways), not from here: copy this release to the server with backend/scan-gateway/fetch-release.sh. Verify with SHA256SUMS."

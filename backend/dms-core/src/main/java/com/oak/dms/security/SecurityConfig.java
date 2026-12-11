@@ -117,6 +117,9 @@ public class SecurityConfig {
             // document, and re-checks the document's live state on every call. Like /internal/v1/ocr above,
             // it must never be proxied by nginx - see docs/checkout-design.md.
             "/internal/v1/wopi/**",
+            // Office scanner gateways: no Keycloak login. ScanGatewayController authenticates every route with the
+            // gateway's own revocable credential (X-Gateway-Key) and scopes it to the gateway's registered tenant.
+            "/api/v1/scan-gateway/**",
             // 1.5 external sharing: a share link's recipient and a guest have no Keycloak login. Every route
             // under here authenticates itself - a link token (+ password, + a signed 30-minute access token) or
             // a guest's own signed token - and re-checks the link / grant against the database on every call

@@ -65,3 +65,9 @@ infra/production/opensearch/security/
 # scanner's local cache and the report-task.txt that points at the last
 # analysis - regenerated every run, and never useful to anyone else.
 .scannerwork/
+
+# Gateway program bundled into dms-core by backend/Dockerfile (built from backend/scan-gateway)
+backend/dms-core/src/main/resources/gateway/
+# Gateway release files (see infra/local/gateway-artifacts/README.md)
+infra/local/gateway-artifacts/*
+!infra/local/gateway-artifacts/README.md

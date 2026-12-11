@@ -12,6 +12,12 @@ COPY pom.xml .
 COPY dms-core/pom.xml dms-core/pom.xml
 RUN mvn -q -B -pl dms-core -am dependency:go-offline
 COPY dms-core/src dms-core/src
+# The office gateway program is bundled into dms-core for the built-in (server-side) gateway only; clients are never offered it.
+COPY scan-gateway/pom.xml scan-gateway/pom.xml
+COPY scan-gateway/src scan-gateway/src
+RUN mvn -q -B -f scan-gateway/pom.xml package -DskipTests \
+ && mkdir -p dms-core/src/main/resources/gateway \
+ && cp scan-gateway/target/scan-gateway.jar dms-core/src/main/resources/gateway/scan-gateway.jar
 RUN mvn -q -B -pl dms-core -am clean package -DskipTests
 
 FROM eclipse-temurin:21-jre-alpine AS runtime

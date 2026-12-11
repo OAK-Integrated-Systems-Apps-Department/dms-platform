@@ -166,6 +166,12 @@ export const navSections: NavSection[] = [
             permission: PermissionCodes.OS_OCR_TRIGGER,
           },
           {
+            label: "Scan inbox",
+            icon: ScanLine,
+            href: "/scan-inbox",
+            permission: PermissionCodes.SCAN_INBOX_FILE,
+          },
+          {
             label: "Review queue",
             icon: ClipboardCheck,
             href: "/documents/review",
@@ -449,6 +455,14 @@ export const navSections: NavSection[] = [
             icon: Share2,
             href: "/admin/sharing",
             adminOnly: true,
+          },
+          // Scanner integration: office gateways, watched-folder sources and scanners. Tenant administrators.
+          {
+            label: "Scanners",
+            icon: ScanLine,
+            href: "/admin/scanning",
+            // Administrators hold the permission implicitly; a tenant admin can grant it to other roles.
+            permission: PermissionCodes.SCAN_SCANNERS_MANAGE,
           },
           // Notification settings + delivery log (3.2). Any NOTIF capability gets in.
           {

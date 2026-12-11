@@ -77,6 +77,7 @@ import { SearchInput } from "@/components/ui/search-input"
 import { TablePagination } from "@/components/ui/table-pagination"
 import { friendlyMessage } from "@/lib/api-error"
 import { PermissionCodes } from "@/lib/auth/permission-codes"
+import { ScanDialog } from "@/components/scanning/scan-dialog"
 import { usePermissions } from "@/lib/auth/use-permissions"
 import { saveDownloadedFile } from "@/lib/download-file"
 import { usePins } from "@/lib/pins/use-pins"
@@ -299,6 +300,7 @@ function FolderView({
   } | null>(null)
   const [preview, setPreview] = useState<DocumentListItemDto | null>(null)
   const [templatesOpen, setTemplatesOpen] = useState(false)
+  const [scanOpen, setScanOpen] = useState(false)
   const folderInputRef = useRef<HTMLInputElement | null>(null)
 
   const current = folderId ? folders.byId.get(folderId) : undefined
@@ -888,6 +890,13 @@ function FolderView({
             >
               <Upload />
               Upload
+            </Button>
+          )}
+          {/* Scanning files into a folder through an office gateway; needs an open folder to file into. */}
+          {can.upload && (
+            <Button variant="ghost" size="sm" onClick={() => setScanOpen(true)}>
+              <ScanLine />
+              Scan
             </Button>
           )}
           {can.upload && canEditHere && !missing && (
@@ -1516,6 +1525,20 @@ function FolderView({
         canCreate={can.upload && canEditHere}
         onCreated={refresh}
       />
+
+      {scanOpen && (
+        <ScanDialog
+          destinations={folders.flat
+            .filter((f) => hasAccess(f.myAccess, "edit"))
+            .map((f) => ({ folderId: f.folderId, path: f.path }))}
+          onOpenChange={(open) => {
+            if (!open) {
+              setScanOpen(false)
+              refresh()
+            }
+          }}
+        />
+      )}
 
       <CenteredLoader
         active={checkingDuplicates}

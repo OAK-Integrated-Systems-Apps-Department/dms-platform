@@ -75,3 +75,17 @@ dashboard:
     estimated: Depends on published average factors - a fair indication, not a verified saving
     co2e: Paper's life-cycle emissions
     water: Water it took to make that paper
+
+scanners:
+  add: Add a scanner by its IP address. It must be on your office network
+  edit: Change the name or IP address of this scanner
+  remove: Remove this scanner. One that has been used to scan is switched off instead
+  switchOn: Show this scanner on the Scan button
+  switchOff: Hide this scanner from the Scan button. Its history is kept
+  save: Save this scanner. Its IP address must not already be registered
+  cancel: Close without saving
+  directOn: Let the DMS server talk to the scanners itself. Only works if the server can reach them on the network
+  directOff: Stop scanning from the server. Scanners then need an office gateway to be online
+  connectOffice: Get a one-time code (valid 10 minutes) to type into the gateway app on an office PC
+  testConnection: Ask the gateway to reach this scanner and read what it can do. Does not scan a page
+  testScan: Scan one page and throw it away, to prove the scanner really scans. Nothing is saved

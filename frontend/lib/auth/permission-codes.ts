@@ -243,6 +243,10 @@ export const PermissionCodes = {
   NOTIF_SETTINGS_MANAGE: "notif.notification-settings.manage",
   NOTIF_DELIVERY_LOG_VIEW: "notif.delivery-log.view",
   NOTIF_DELIVERY_LOG_RETRY: "notif.delivery-log.retry",
+  // Scanning (V149): add, edit, switch and remove scanners. Granted to no role by default.
+  SCAN_SCANNERS_MANAGE: "scan.scanners.manage",
+  // Scan inbox (V150): see, download, file or discard the scanned files waiting there.
+  SCAN_INBOX_FILE: "scan.inbox.file",
 
   // Document Relationships (2.8) - editing a link reuses the create code;
   // view-graph is seeded but has no screen yet.
