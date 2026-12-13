@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { Check, Copy, Download, Loader2, PackageX } from "lucide-react"
+import { Download, Loader2, PackageX } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -10,11 +10,7 @@ import { Button } from "@/components/ui/button"
 import { LoadFailed } from "@/components/ui/load-failed"
 import { LoadingState } from "@/components/ui/loading-state"
 import { friendlyMessage } from "@/lib/api-error"
-import {
-  downloadGatewayFile,
-  fetchGatewayDownloads,
-  type GatewayPackageDto,
-} from "@/lib/scanning/api"
+import { downloadGatewayFile, fetchGatewayDownloads } from "@/lib/scanning/api"
 import {
   detectLinuxFormat,
   detectOs,
@@ -42,7 +38,6 @@ export function GatewayDownload() {
     queryFn: fetchGatewayDownloads,
   })
   const [chosen, setChosen] = useState<string | null>(null)
-  const [copied, setCopied] = useState<string | null>(null)
   const get = useMutation({
     mutationFn: (id: string) => downloadGatewayFile(id),
     onError: (e) =>
@@ -91,19 +86,12 @@ export function GatewayDownload() {
   const selected =
     packages.find((p) => p.id === (chosen ?? suggested?.id)) ?? null
 
-  const copy = (p: GatewayPackageDto) => {
-    void navigator.clipboard.writeText(p.sha256)
-    setCopied(p.id)
-    setTimeout(() => setCopied(null), 2000)
-  }
-
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-[13.5px] font-medium">
           Gateway {d.version ? `version ${d.version}` : ""}
         </p>
-        <Badge variant="outline">Includes Java - nothing else to install</Badge>
       </div>
       <ul className="divide-y divide-border rounded-lg border border-border bg-card">
         {packages.map((p) => (
@@ -120,25 +108,6 @@ export function GatewayDownload() {
               <p className="text-[12px] text-muted-foreground">
                 {OS_LABEL[p.os] ?? p.os} · {formatSize(p.sizeBytes)}
               </p>
-              <details className="text-[11.5px] text-muted-foreground">
-                <summary className="cursor-pointer">SHA-256 checksum</summary>
-                <p className="mt-1 flex items-center gap-1 font-mono break-all">
-                  {p.sha256}
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    aria-label="Copy checksum"
-                    onClick={() => copy(p)}
-                  >
-                    {copied === p.id ? <Check /> : <Copy />}
-                  </Button>
-                </p>
-                <p className="mt-1">
-                  Check it after downloading:{" "}
-                  <code>Get-FileHash &lt;file&gt;</code> (Windows) or{" "}
-                  <code>shasum -a 256 &lt;file&gt;</code> (macOS/Linux).
-                </p>
-              </details>
             </div>
             <Button
               size="sm"

@@ -141,4 +141,19 @@ class AppSupportTest {
         String text = AppSupport.startScriptText(List.of("/opt/it's here/DMS Gateway"), List.of(Path.of("/home/o'neil/.config/x")), Path.of("/home/o'neil/s.sh"));
         assertThat(text).contains("'/opt/it'\\''s here/DMS Gateway'").contains("o'\\''neil").doesNotContain("o'neil");
     }
+
+    @Test
+    void eachLogLineIsWrittenToTheLogFileOnce(@TempDir Path d) throws Exception {
+        Path log = d.resolve("gateway.log");
+        AppSupport.logToFile(log);
+        try {
+            String marker = "one-line-marker-" + System.nanoTime();
+            org.slf4j.LoggerFactory.getLogger(AppSupport.class).info(marker);
+            long hits = Files.readAllLines(log).stream().filter(l -> l.contains(marker)).count();
+            assertThat(hits).as("the same line must not be written twice").isEqualTo(1);
+        } finally { // release the file so the temp folder can be deleted (Windows keeps open files locked)
+            ((ch.qos.logback.classic.LoggerContext) org.slf4j.LoggerFactory.getILoggerFactory())
+                    .getLogger(ch.qos.logback.classic.Logger.ROOT_LOGGER_NAME).detachAndStopAllAppenders();
+        }
+    }
 }

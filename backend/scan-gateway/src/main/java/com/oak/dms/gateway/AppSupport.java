@@ -295,8 +295,7 @@ final class AppSupport {
         app.setAppend(true);
         app.setEncoder(enc);
         app.start();
-        Logger root = ctx.getLogger(Logger.ROOT_LOGGER_NAME);
-        root.addAppender(app);
-        ctx.getLogger("com.oak.dms.gateway").addAppender(app);
+        // Root only: a logger under it is additive, so adding the appender to both wrote every line twice.
+        ctx.getLogger(Logger.ROOT_LOGGER_NAME).addAppender(app);
     }
 }

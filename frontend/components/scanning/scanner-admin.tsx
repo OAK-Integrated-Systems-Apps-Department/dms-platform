@@ -9,7 +9,6 @@ import {
   Loader2,
   Pencil,
   Plus,
-  RefreshCw,
   Trash2,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -233,40 +232,13 @@ function GatewaysPanel({
   return (
     <div id="scan-gateways" className="scroll-mt-4">
       <Panel title="Gateways">
-        <p className="mb-3 text-[13px] text-muted-foreground">
-          A gateway is a small program on an always-on office computer. It
-          connects out to DMS over HTTPS, drives the scanners on the office
-          network and watches scan-to-folder shares. Everything to set one up -
-          download, connect, update - is on this page.
-        </p>
         <DirectScanning />
         <div className="mb-4 rounded-lg border border-border p-4">
           <div className="mb-1 flex flex-wrap items-center gap-2">
             <p className="flex-1 font-heading text-[14px] font-semibold">
               1. Download the gateway
             </p>
-            <Button
-              variant="outline"
-              size="xs"
-              disabled={latest.isFetching}
-              onClick={() => {
-                void latest.refetch()
-                void gateways.refetch()
-              }}
-            >
-              {latest.isFetching ? (
-                <Loader2 className="animate-spin" />
-              ) : (
-                <RefreshCw />
-              )}{" "}
-              Check for updates
-            </Button>
           </div>
-          <p className="mb-3 text-[12.5px] text-muted-foreground">
-            Install it once on an always-on PC in each office, then connect it
-            with a pairing code (step 2). Adding more scanners later needs no
-            new pairing.
-          </p>
           <GatewayDownload />
         </div>
         <p className="mb-1 font-heading text-[14px] font-semibold">

@@ -125,6 +125,27 @@ window by hand; any real scanner; Linux and macOS (everything).
 - **No real scanner was tested.** USB, scan-to-folder panels and vendor applications: not tested. The hardware checklist in the
   guide is still unfilled except for the Windows 11 line.
 
+### 5.1 Live pairing check on Windows 11 (2026-12-11), installed MSI against a local DMS
+
+Unsigned test builds 0.0.2 and 0.0.3, installed per user; DMS at `http://localhost:8080`; paired by an administrator from the
+gateway window (the pairing code was entered by the user; no credentials were handled by the assistant).
+
+| Check | Result |
+|---|---|
+| Installed exe launches, pairing window opens, no startup error | Pass |
+| `gateway.properties` created in `%LOCALAPPDATA%\DMS-Gateway-Data`, owner-only access | Pass |
+| Start-at-sign-in `HKCU\...\Run` entry points at the installed exe | Pass |
+| DMS lists the real Windows gateway Online with version, OS and last contact | Pass |
+| Gateway stopped: DMS showed it Offline (and its scanner) within the 2-minute window (stopped 16:02:49; Offline when checked at about 16:05; still Online 10 s after the stop) | Pass |
+| Gateway restarted: Online again in about 20 s, no new pairing code | Pass |
+| Upgrade 0.0.2 to 0.0.3 over the running gateway: exit 0, pairing and Run entry kept, DMS shows 0.0.3 | Pass |
+| Test connection on a Canon MF440 (192.168.1.130): DMS reported "Connection verified"; test scan succeeded earlier (15:55) | Reported by DMS; scanner response not independently inspected |
+| Printer-only device (Canon LBP6230dn) reports "not a compatible scanner (HTTP 404)" | Expected |
+
+An office gateway that has never connected shows Offline with "last contact never", independently of the paired one. Online is
+computed per gateway from that gateway's own heartbeat (`GatewayOnlineStatusTest`, 5 tests); the built-in "Scan from this server"
+gateway is a separate row and is off. No case was found where it makes an office gateway look connected.
+
 ## 6. Defects found and fixed
 
 1. **Windows start-at-sign-in never worked for ordinary users** (first pass): `schtasks /SC ONLOGON` needs administrator
@@ -137,6 +158,10 @@ window by hand; any real scanner; Linux and macOS (everything).
    gateway is meant to run all day, this would have hit every real upgrade.
 5. Packaging/CI assumptions corrected in the first pass (Windows data path, `HOME`, action pins, runner labels, WiX `PATH`).
 6. A permission inconsistency (downloads open to scanner managers) removed in the first pass: downloads are tenant-admin only.
+7. **Every gateway log line was written twice** (found in the live check): the file appender was attached to the root logger
+   and to a child logger. Fixed; regression test `eachLogLineIsWrittenToTheLogFileOnce`.
+8. Scanners page: removed the "Check for updates" button, the SHA-256 checksum, the "Includes Java" badge and two explanatory
+   paragraphs (the server still verifies each installer checksum before offering it).
 
 ### 6.3 How 3 and 4 were fixed
 `backend/scan-gateway/packaging/windows/main.wxs` is jpackage's own JDK 17 WiX template plus two deferred actions, passed with
