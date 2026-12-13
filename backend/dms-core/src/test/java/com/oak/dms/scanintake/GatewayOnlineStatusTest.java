@@ -47,4 +47,35 @@ class GatewayOnlineStatusTest {
     void aMissingGatewayIsOffline() {
         assertThat(ScanAdminService.isOnline(null)).isFalse();
     }
+
+    private static Scanner scanner(OffsetDateTime lastSeen) {
+        Scanner s = new Scanner();
+        s.setLastSeenAt(lastSeen);
+        return s;
+    }
+
+    private static ScanCheck check(String state, String code, OffsetDateTime at) {
+        ScanCheck c = new ScanCheck();
+        c.setState(state);
+        c.setErrorCode(code);
+        c.setCreatedAt(at);
+        c.setCompletedAt(at);
+        return c;
+    }
+
+    @Test
+    void aScannerWhoseLatestCheckFailedIsUnreachable_evenIfItsGatewayIsOnline() {
+        OffsetDateTime now = OffsetDateTime.now();
+        assertThat(ScanAdminService.unreachable(scanner(now.minusHours(1)), check(ScanCheck.FAILED, "SCANNER_UNREACHABLE", now))).isTrue();
+        assertThat(ScanAdminService.unreachable(scanner(null), check(ScanCheck.FAILED, "NOT_ESCL", now))).isTrue();
+    }
+
+    @Test
+    void aPassedCheckOrALaterSightingClearsIt_andAGatewayOfflineAnswerIsNotTheScannersFault() {
+        OffsetDateTime now = OffsetDateTime.now();
+        assertThat(ScanAdminService.unreachable(scanner(now), check(ScanCheck.FAILED, "SCANNER_UNREACHABLE", now.minusMinutes(5)))).isFalse();
+        assertThat(ScanAdminService.unreachable(scanner(null), check(ScanCheck.PASSED, null, now))).isFalse();
+        assertThat(ScanAdminService.unreachable(scanner(null), check(ScanCheck.FAILED, ScanCheck.GATEWAY_OFFLINE, now))).isFalse();
+        assertThat(ScanAdminService.unreachable(scanner(null), null)).isFalse();
+    }
 }

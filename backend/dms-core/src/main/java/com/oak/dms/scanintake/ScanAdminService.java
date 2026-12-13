@@ -429,12 +429,28 @@ public class ScanAdminService {
     }
 
     ScannerResponse toResponse(Scanner s, ScanGateway gateway) {
+        boolean gatewayOnline = isOnline(gateway);
+        ScanCheck last = checks.findFirstByScannerIdAndTenantIdOrderByCreatedAtDesc(s.getScannerId(), s.getTenantId()).orElse(null);
+        // a "gateway offline" answer says nothing about now once the gateway is back (or the scanner moved to another one)
+        if (last != null && gatewayOnline && ScanCheck.GATEWAY_OFFLINE.equals(last.getErrorCode())) {
+            last = null;
+        }
         return new ScannerResponse(s.getScannerId(), s.getGatewayId(), s.getLabel(), s.getAdapterType(),
-                capabilities(s), s.isEnabled(), s.isEnabled() && isOnline(gateway), s.getLastSeenAt(), s.isManual(),
+                capabilities(s), s.isEnabled(), s.isEnabled() && gatewayOnline && !unreachable(s, last), s.getLastSeenAt(), s.isManual(),
                 addressOf(s), gateway == null ? null : gateway.getLabel(), gateway == null ? null : gateway.getSiteLabel(),
-                gateway != null && gateway.isBuiltin(),
-                checks.findFirstByScannerIdAndTenantIdOrderByCreatedAtDesc(s.getScannerId(), s.getTenantId())
-                        .map(ScanAdminService::toResponse).orElse(null));
+                gateway != null && gateway.isBuiltin(), last == null ? null : toResponse(last));
+    }
+
+    /**
+     * The scanner itself is known to be unreachable: its latest check failed after the last time it was seen working. A
+     * working gateway does not make a switched-off or unplugged scanner "online"; a passed check (or scan) clears it.
+     */
+    static boolean unreachable(Scanner s, ScanCheck last) {
+        if (last == null || !ScanCheck.FAILED.equals(last.getState()) || ScanCheck.GATEWAY_OFFLINE.equals(last.getErrorCode())) {
+            return false;
+        }
+        OffsetDateTime at = last.getCompletedAt() != null ? last.getCompletedAt() : last.getCreatedAt();
+        return s.getLastSeenAt() == null || (at != null && at.isAfter(s.getLastSeenAt()));
     }
 
     static CheckResponse toResponse(ScanCheck c) {

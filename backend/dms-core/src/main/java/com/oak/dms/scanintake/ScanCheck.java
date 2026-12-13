@@ -22,6 +22,7 @@ public class ScanCheck {
     public static final String RUNNING = "running";
     public static final String PASSED = "passed";
     public static final String FAILED = "failed";
+    public static final String GATEWAY_OFFLINE = "GATEWAY_OFFLINE";
 
     @Id
     @Column(name = "check_id", updatable = false, nullable = false)

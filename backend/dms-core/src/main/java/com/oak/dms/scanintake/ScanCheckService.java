@@ -61,7 +61,7 @@ public class ScanCheckService {
                 .gatewayId(gateway.getGatewayId()).kind(kind).requestedBy(TenantContext.getUserId()).createdAt(now);
         ScanCheck saved;
         if (!ScanAdminService.isOnline(gateway)) { // answered at once: nobody is there to run it
-            saved = checks.save(b.state(ScanCheck.FAILED).errorCode("GATEWAY_OFFLINE").completedAt(now)
+            saved = checks.save(b.state(ScanCheck.FAILED).errorCode(ScanCheck.GATEWAY_OFFLINE).completedAt(now)
                     .message(gateway.isBuiltin() ? "The server's scanning service is not running."
                             : "The office gateway \"" + gateway.getLabel() + "\" is offline. Check that its PC is on and the gateway app is running.")
                     .build());
