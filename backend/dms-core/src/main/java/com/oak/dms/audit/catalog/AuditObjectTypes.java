@@ -45,6 +45,12 @@ public final class AuditObjectTypes {
     public static final String DOCUMENT = "DOCUMENT";
     /** An external share link (share_links, V144). */
     public static final String SHARE_LINK = "SHARE_LINK";
+    public static final String SCAN_GATEWAY = "SCAN_GATEWAY";
+    public static final String SCAN_JOB = "SCAN_JOB";
+    /** A scanner an organisation uses (scanners, V147) - the object of the SCAN_SCANNER_* events. */
+    public static final String SCANNER = "SCANNER";
+    /** A scanned file waiting in the scan inbox (scan_inbox_items, V150). */
+    public static final String SCAN_INBOX_ITEM = "SCAN_INBOX_ITEM";
     /** A guest account (guest_accounts, V144). */
     public static final String GUEST_ACCOUNT = "GUEST_ACCOUNT";
     /** A folder of the shared folder tree (folders) - the object of every FOLDER_* event. */

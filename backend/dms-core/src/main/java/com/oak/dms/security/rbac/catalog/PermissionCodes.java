@@ -293,6 +293,12 @@ public final class PermissionCodes {
     public static final String NOTIF_DELIVERY_LOG_VIEW = "notif.delivery-log.view";
     public static final String NOTIF_DELIVERY_LOG_RETRY = "notif.delivery-log.retry";
 
+    // Scanning - SCAN, seeded by V149. Granted to no role; a tenant admin holds it implicitly.
+    /** Add, rename, re-address, switch on/off and remove scanners. */
+    public static final String SCAN_SCANNERS_MANAGE = "scan.scanners.manage";
+    /** See the scan inbox, download an item, file it into a folder or discard it (V150). */
+    public static final String SCAN_INBOX_FILE = "scan.inbox.file";
+
     // Document Relationships Management - DRM, seeded by V10. Edit reuses the
     // create code (D1); view-graph is seeded but unused - there is no graph view.
     public static final String DRM_RELATIONSHIPS_CREATE = "drm.manage-document-relationships.create";

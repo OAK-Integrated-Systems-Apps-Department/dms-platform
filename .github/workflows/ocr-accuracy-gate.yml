@@ -118,6 +118,12 @@ jobs:
             -t ocr-worker-ci-test:${{ github.sha }} \
             backend/workers/ocr-worker
 
+      - name: Make the worker directory writable by the container user
+        # The image runs as the non-root `oakdms` user, but the checkout
+        # is owned by the runner user. Without this the eval cannot create
+        # eval/corpus or eval/reports ("PermissionError: [Errno 13]").
+        run: chmod -R a+rwX backend/workers/ocr-worker
+
       - name: Unit tests
         run: |
           docker run --rm \

@@ -1,6 +1,7 @@
 "use client"
 
 import { AdminBreadcrumb } from "@/components/admin/admin-breadcrumb"
+import { AccessDeniedView } from "@/components/errors/access-denied-view"
 import { DashboardShell } from "@/components/layout/dashboard-shell"
 import { SharingAdmin } from "@/components/sharing/sharing-admin"
 import { LoadingState } from "@/components/ui/loading-state"
@@ -18,15 +19,18 @@ export default function ExternalSharingPage() {
     <DashboardShell initialActiveLabel="External Sharing">
       <AdminBreadcrumb
         className="mb-3"
-        segments={[{ label: "Dashboard", href: "/" }, { label: "External Sharing" }]}
+        segments={[
+          { label: "Dashboard", href: "/" },
+          { label: "External Sharing" },
+        ]}
       />
       <div className="mb-5">
         <h1 className="mb-1.5 font-heading text-[26px] font-semibold tracking-[-0.01em]">
           External sharing
         </h1>
         <p className="text-[13.5px] leading-[1.6] text-muted-foreground">
-          Control how documents and folders are shared with people outside your organisation, and
-          review every link and guest account.
+          Control how documents and folders are shared with people outside your
+          organisation, and review every link and guest account.
         </p>
       </div>
       {isPending ? (
@@ -34,9 +38,7 @@ export default function ExternalSharingPage() {
       ) : isTenantAdmin ? (
         <SharingAdmin />
       ) : (
-        <p className="rounded-btn border border-border bg-card p-6 text-[13.5px] text-muted-foreground">
-          Only organisation administrators can manage external sharing.
-        </p>
+        <AccessDeniedView />
       )}
     </DashboardShell>
   )

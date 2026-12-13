@@ -14,6 +14,7 @@ import {
 } from "@/lib/documents/api"
 import {
   exportDownloadUrl,
+  exportOutcomeMessage,
   fetchExportJob,
   requestExport,
   type CreateExportRequestDto,
@@ -504,7 +505,7 @@ async function prepare(id: string) {
     saveFromServer(exportDownloadUrl(job.exportJobId))
     patchDownload(id, {
       state: "done",
-      message: job.failureReason ?? undefined,
+      message: exportOutcomeMessage(job),
     })
   } catch (error) {
     if (polling.has(id))

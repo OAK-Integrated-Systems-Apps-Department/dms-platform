@@ -123,6 +123,11 @@ public final class TenantContext {
         return tenantId;
     }
 
+    /** The signed-in user's id, or null when none is bound - a platform administrator has no row in {@code users}. */
+    public static UUID getUserIdOrNull() {
+        return CURRENT_USER.get();
+    }
+
     public static UUID getUserId() {
         UUID userId = CURRENT_USER.get();
         if (userId == null) {

@@ -1,5 +1,8 @@
+"use client"
+
+import { QueryClientContext } from "@tanstack/react-query"
 import Link from "next/link"
-import { Fragment } from "react"
+import { Fragment, useContext } from "react"
 
 import {
   Breadcrumb,
@@ -9,6 +12,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
+import { useCanOpen } from "@/lib/auth/use-can-open"
 
 export interface AdminBreadcrumbSegment {
   /** Text shown for this crumb. */
@@ -34,7 +38,8 @@ export interface AdminBreadcrumbSegment {
  *   />
  *
  * The last segment is always rendered as the current page (no link,
- * `aria-current="page"`) regardless of whether it has an `href`.
+ * `aria-current="page"`) regardless of whether it has an `href`. An ancestor whose address the person may not
+ * open is plain text rather than a link to a 403.
  */
 export function AdminBreadcrumb({
   segments,
@@ -43,6 +48,8 @@ export function AdminBreadcrumb({
   segments: AdminBreadcrumbSegment[]
   className?: string
 }) {
+  // Always present in the app; absent only in isolated renders, which keep the plain behaviour.
+  const hasClient = useContext(QueryClientContext) !== undefined
   return (
     <Breadcrumb className={className}>
       <BreadcrumbList>
@@ -53,6 +60,8 @@ export function AdminBreadcrumb({
               <BreadcrumbItem>
                 {isLast || !segment.href ? (
                   <BreadcrumbPage>{segment.label}</BreadcrumbPage>
+                ) : hasClient ? (
+                  <GuardedCrumb label={segment.label} href={segment.href} />
                 ) : (
                   <BreadcrumbLink asChild>
                     <Link href={segment.href}>{segment.label}</Link>
@@ -65,5 +74,16 @@ export function AdminBreadcrumb({
         })}
       </BreadcrumbList>
     </Breadcrumb>
+  )
+}
+
+/** An ancestor crumb: a link only when the person may open that address, otherwise plain text (never a link to a 403). */
+function GuardedCrumb({ label, href }: { label: string; href: string }) {
+  const canOpen = useCanOpen()
+  if (!canOpen(href)) return <BreadcrumbPage>{label}</BreadcrumbPage>
+  return (
+    <BreadcrumbLink asChild>
+      <Link href={href}>{label}</Link>
+    </BreadcrumbLink>
   )
 }

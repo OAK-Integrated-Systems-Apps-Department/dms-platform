@@ -3,23 +3,24 @@
 import { useQuery } from "@tanstack/react-query"
 
 import { useCurrentUser } from "@/lib/auth/use-current-user"
-import { fetchUserPlatformRoles } from "@/lib/users/api"
+import { fetchMyPlatformRoles } from "@/lib/users/api"
 
 /**
  * Whether the signed-in user holds the TENANT_ADMIN platform role —
  * gates the User List's Delete row action (only the tenant admin can
  * delete another account; see `UsersTable`'s `canDelete` prop). Separate
  * from `useCurrentUser` itself since platform roles come from their own
- * endpoint (`GET /api/v1/users/{id}/platform-roles`, same one
- * `useUsers`'s `fetchAllUsers` calls per row) rather than
- * `GET /api/v1/users/me`.
+ * endpoint (`GET /api/v1/users/me/platform-roles`, the caller's own roles)
+ * rather than `GET /api/v1/users/me`.
  */
 export function useIsTenantAdmin() {
   const { data: currentUser, isError: noLocalProfile } = useCurrentUser()
 
   const query = useQuery({
     queryKey: ["current-user-platform-roles", currentUser?.userId],
-    queryFn: () => fetchUserPlatformRoles(currentUser!.userId),
+    // The caller's OWN roles, from their token: always allowed. The per-user endpoint (`/users/{id}/platform-roles`)
+    // needs a users permission, so a limited member's every page load made a call that could only answer 403 (F-4).
+    queryFn: fetchMyPlatformRoles,
     enabled: !!currentUser?.userId,
     retry: false,
   })

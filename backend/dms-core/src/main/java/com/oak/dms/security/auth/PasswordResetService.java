@@ -78,6 +78,9 @@ public class PasswordResetService {
     private final BrandingProperties branding;
     private final AuditService auditService;
 
+    @Value("${dms.security.trusted-proxy-hops:1}")
+    private int trustedProxyHops;
+
     @Value("${app.frontend-base-url}")
     private String frontendBaseUrl;
 
@@ -412,12 +415,8 @@ public class PasswordResetService {
         }
     }
 
-    /** Same first-hop X-Forwarded-For handling as {@link LoginAttemptLimiter}, for the audit trail only. */
-    private static String clientIp(HttpServletRequest request) {
-        String forwardedFor = request.getHeader("X-Forwarded-For");
-        if (forwardedFor != null && !forwardedFor.isBlank()) {
-            return forwardedFor.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
+    /** Same trusted-proxy rule as {@link LoginAttemptLimiter}, for the audit trail only. */
+    private String clientIp(HttpServletRequest request) {
+        return ClientIp.resolve(request, trustedProxyHops);
     }
 }

@@ -49,6 +49,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class AuditRequestContextFilter extends OncePerRequestFilter {
 
+    @org.springframework.beans.factory.annotation.Value("${dms.security.trusted-proxy-hops:1}")
+    private int trustedProxyHops = 1;
+
     private static final String CLIENT_TYPE_HEADER = "X-Client-Type";
     private static final String CORRELATION_HEADER = "X-Correlation-Id";
 
@@ -111,11 +114,7 @@ public class AuditRequestContextFilter extends OncePerRequestFilter {
     }
 
     private String resolveClientIp(HttpServletRequest request) {
-        String forwardedFor = request.getHeader("X-Forwarded-For");
-        if (forwardedFor != null && !forwardedFor.isBlank()) {
-            return forwardedFor.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
+        return com.oak.dms.security.auth.ClientIp.resolve(request, trustedProxyHops);
     }
 
     private AuditClientType resolveClientType(HttpServletRequest request) {

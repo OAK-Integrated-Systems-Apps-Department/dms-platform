@@ -36,6 +36,7 @@ public class UserController {
     private final UserService userService;
     private final AuthorizationService authorizationService;
     private final AccountSelfService accountSelfService;
+    private final EmailAvailabilityThrottle emailAvailabilityThrottle;
 
     @PostMapping("/me/provision")
     @Operation(summary = "Self-provision the calling Keycloak principal's local user profile")
@@ -203,6 +204,7 @@ public class UserController {
     // userId: the user whose email is being changed; left out when inviting a new one.
     public EmailAvailability emailAvailability(@RequestParam("email") String email,
                                                @RequestParam(value = "userId", required = false) UUID userId) {
+        emailAvailabilityThrottle.checkAndRecord(com.oak.dms.security.auth.TenantContext.getUserId()); // QA-009
         return new EmailAvailability(userService.isEmailAvailable(email, userId));
     }
 

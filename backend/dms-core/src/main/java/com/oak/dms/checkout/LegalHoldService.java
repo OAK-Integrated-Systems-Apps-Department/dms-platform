@@ -7,6 +7,8 @@ import com.oak.dms.audit.service.AuditService;
 import com.oak.dms.common.exception.ResourceNotFoundException;
 import com.oak.dms.document.Document;
 import com.oak.dms.document.DocumentRepository;
+import com.oak.dms.folder.DocumentAccessService;
+import com.oak.dms.folder.FolderAccessLevel;
 import com.oak.dms.security.auth.TenantContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -27,6 +29,7 @@ public class LegalHoldService {
 
     private final DocumentRepository documentRepository;
     private final AuditService auditService;
+    private final DocumentAccessService documentAccessService;
     private final com.oak.dms.compliance.RetentionEngine retentionEngine;
 
     public void place(UUID documentId, String reason) {
@@ -64,8 +67,15 @@ public class LegalHoldService {
         retentionEngine.catchUp(documentId, tenantId);
     }
 
+    /**
+     * The permission to place/lift a hold says what the caller may do; it does not say which documents they can see.
+     * The caller must also be able to view this document, otherwise the endpoint is an existence oracle and lets a
+     * records manager freeze documents they have no access to (QA-001). A document the caller cannot see is
+     * indistinguishable from one that does not exist.
+     */
     private Document find(UUID documentId, UUID tenantId) {
-        return documentRepository.findByDocumentIdAndTenantIdAndDeletedFalse(documentId, tenantId)
+        Document document = documentRepository.findByDocumentIdAndTenantIdAndDeletedFalse(documentId, tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Document", documentId));
+        return documentAccessService.require(documentAccessService.forCaller(), document, FolderAccessLevel.view);
     }
 }

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { Bell, Check, Inbox as InboxIcon, X } from "lucide-react"
 
 import { AdminBreadcrumb } from "@/components/admin/admin-breadcrumb"
+import { TenantOnlyGate } from "@/components/auth/tenant-only-gate"
 import { DashboardShell } from "@/components/layout/dashboard-shell"
 import { LoadingState } from "@/components/ui/loading-state"
 import { TablePagination } from "@/components/ui/table-pagination"
@@ -20,7 +21,7 @@ const PAGE_SIZE = 20
  * clicking one marks it read and opens its link when it has one. The bell in
  * the top bar is a quick view onto the same inbox.
  */
-export default function InboxPage() {
+function InboxContent() {
   usePageTitle("Inbox")
   const router = useRouter()
   const [page, setPage] = useState(1)
@@ -128,5 +129,13 @@ export default function InboxPage() {
         </>
       )}
     </DashboardShell>
+  )
+}
+
+export default function InboxPage() {
+  return (
+    <TenantOnlyGate>
+      <InboxContent />
+    </TenantOnlyGate>
   )
 }

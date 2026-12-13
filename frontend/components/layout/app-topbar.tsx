@@ -221,6 +221,7 @@ export function AppTopbar() {
         )}
       </div>
 
+      {isTenant && (
       <div ref={notifRef} className="relative shrink-0">
         <IconButton
           title={unreadCount > 0 ? `Notifications - ${unreadCount} unread` : "Notifications"}
@@ -301,6 +302,7 @@ export function AppTopbar() {
           </Dropdown>
         )}
       </div>
+      )}
 
       <div ref={accountRef} className="relative shrink-0">
         <button

@@ -12,16 +12,19 @@ import { toast } from "sonner"
 
 import { ThemeProvider } from "@/components/theme-provider"
 import { NavProgress } from "@/components/layout/nav-progress"
+import { RouteAccessBoundary } from "@/components/layout/route-access-boundary"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { SidebarCookieProvider } from "@/components/providers/sidebar-cookie-provider"
 import {
   isNetworkError,
   isOrganisationInactive,
+  isPermissionDenied,
   isSessionExpired,
 } from "@/lib/api-error"
 import { API_BASE_URL } from "@/lib/api-config"
 import { isIntentionalLogout, NETWORK_ERROR_MESSAGE } from "@/lib/api-fetch"
+import { usePermissionSync } from "@/lib/auth/use-permission-sync"
 import { useProactiveSessionRefresh } from "@/lib/auth/use-proactive-session-refresh"
 
 /**
@@ -63,6 +66,12 @@ import { useProactiveSessionRefresh } from "@/lib/auth/use-proactive-session-ref
 // allowed to toast again.
 const ERROR_DEDUPE_WINDOW_MS = 5000
 
+/** Mounts the permission watcher inside the query client (it reads the cache). */
+function PermissionSync() {
+  usePermissionSync()
+  return null
+}
+
 export function Providers({
   initialSidebarOpen,
   children,
@@ -84,6 +93,25 @@ export function Providers({
     // flag/timer: a page with several queries in flight can fail together
     // in one connection drop, and should still only produce one toast.
     let networkErrorHandled = false
+    // The same for "permission denied" on an action (one toast and one permission refresh per burst).
+    let permissionDeniedHandled = false
+
+    // An action the server refused for lack of permission. Only for mutations that do not report their own errors
+    // (a caller with an onError already says it, in its own words: a second toast would be a duplicate). The page
+    // stays: this is not a page-level denial. The permissions are re-read, because the usual cause is stale ones.
+    function handlePermissionDenied(error: unknown, hasOwnHandler: boolean) {
+      if (!isPermissionDenied(error) || permissionDeniedHandled) return
+      permissionDeniedHandled = true
+      setTimeout(() => {
+        permissionDeniedHandled = false
+      }, ERROR_DEDUPE_WINDOW_MS)
+      void client.invalidateQueries({ queryKey: ["current-user"] })
+      if (hasOwnHandler) return
+      toast.error("Permission denied", {
+        id: "permission-denied",
+        description: "You do not have permission to perform this action.",
+      })
+    }
 
     function handleGlobalError(error: unknown) {
       // The organisation was suspended or closed mid-session: sign out and say why.
@@ -134,7 +162,10 @@ export function Providers({
         toast.error(NETWORK_ERROR_MESSAGE, {
           id: NETWORK_ERROR_MESSAGE,
           // One tap to try again, without reloading the page: re-run whatever the open page is showing.
-          action: { label: "Retry", onClick: () => void client.refetchQueries({ type: "active" }) },
+          action: {
+            label: "Retry",
+            onClick: () => void client.refetchQueries({ type: "active" }),
+          },
         })
       }
     }
@@ -143,7 +174,12 @@ export function Providers({
     // by which point this const is long initialised.
     const client = new QueryClient({
       queryCache: new QueryCache({ onError: handleGlobalError }),
-      mutationCache: new MutationCache({ onError: handleGlobalError }),
+      mutationCache: new MutationCache({
+        onError: (error, _variables, _context, mutation) => {
+          handleGlobalError(error)
+          handlePermissionDenied(error, Boolean(mutation.options.onError))
+        },
+      }),
     })
     return client
   })
@@ -153,7 +189,8 @@ export function Providers({
       <ThemeProvider>
         <TooltipProvider>
           <SidebarCookieProvider initialOpen={initialSidebarOpen}>
-            {children}
+            <PermissionSync />
+            <RouteAccessBoundary>{children}</RouteAccessBoundary>
           </SidebarCookieProvider>
           <NavProgress />
           <Toaster position="top-right" />

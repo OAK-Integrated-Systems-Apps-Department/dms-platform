@@ -33,6 +33,8 @@ export interface NavItem {
    * those stay visible to everyone.
    */
   permission?: string | string[]
+  /** Belongs to the caller's own organisation (tasks, notifications, mentions): not shown to a platform administrator, who has none. */
+  tenantOnly?: boolean
   /** Only for platform administrators (cross-tenant) - e.g. managing organisations. */
   platformAdminOnly?: boolean
   /**

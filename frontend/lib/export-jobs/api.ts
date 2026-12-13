@@ -20,6 +20,28 @@ export interface ExportJobDto {
   fileSizeBytes: number | null
   /** Why it failed - or, when finished, which files couldn't be included. */
   failureReason: string | null
+  /** For an export of chosen documents: how many different ones were chosen (null for a folder). */
+  requestedCount?: number | null
+  /** Chosen documents left out. Missing, hidden and not-yours are not told apart, so this reveals nothing about any one id. */
+  unavailableCount?: number
+}
+
+/**
+ * What to tell the person when a finished export is not everything they chose. Never says why or which: a document
+ * they cannot open looks exactly like one that does not exist.
+ */
+export function exportOutcomeMessage(job: ExportJobDto): string | undefined {
+  const left = job.unavailableCount ?? 0
+  const parts: string[] = []
+  if (left > 0 && job.requestedCount != null) {
+    const included = job.requestedCount - left
+    parts.push(
+      `${included} of ${job.requestedCount} selected ${job.requestedCount === 1 ? "item" : "items"} included. ` +
+        `${left} ${left === 1 ? "was" : "were"} not available to you and ${left === 1 ? "was" : "were"} left out.`
+    )
+  }
+  if (job.failureReason) parts.push(job.failureReason)
+  return parts.length ? parts.join(" ") : undefined
 }
 
 /**

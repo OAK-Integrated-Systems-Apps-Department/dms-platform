@@ -53,7 +53,7 @@ class DocumentAccessServiceTest {
     private final AuditService audit = mock(AuditService.class);
     private final com.oak.dms.document.DocumentApprovals approvals = mock(com.oak.dms.document.DocumentApprovals.class);
     private final DocumentAccessService service = new DocumentAccessService(folderAccess, entries, documents,
-            new AccessPrincipals(userRoles, users, mock(RoleRepository.class)), audit, new AccessCache(mock(org.springframework.jdbc.core.JdbcTemplate.class), java.time.Duration.ZERO, 10),
+            new AccessPrincipals(userRoles, users, mock(RoleRepository.class), mock(com.oak.dms.department.repository.DepartmentRepository.class)), audit, new AccessCache(mock(org.springframework.jdbc.core.JdbcTemplate.class), java.time.Duration.ZERO, 10),
             approvals, mock(com.oak.dms.security.auth.UserPermissions.class),
             mock(org.springframework.context.ApplicationEventPublisher.class));
 

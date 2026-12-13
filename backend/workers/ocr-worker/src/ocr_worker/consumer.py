@@ -264,6 +264,12 @@ class ScanCompletedConsumer:
         self._connection: aio_pika.RobustConnection | None = None
         self._channel: aio_pika.RobustChannel | None = None
 
+    name = "ScanCompletedConsumer"
+
+    @property
+    def is_connected(self) -> bool:
+        return self._connection is not None and not self._connection.is_closed
+
     async def start(self) -> None:
         self._connection = await aio_pika.connect_robust(self._settings.rabbitmq_url)
         self._channel = await self._connection.channel()
@@ -293,7 +299,10 @@ class ScanCompletedConsumer:
 
     async def stop(self) -> None:
         if self._connection is not None:
-            await self._connection.close()
+            try:
+                await self._connection.close()
+            finally:
+                self._connection = None
         # The pool is shared with the API endpoints and owned by main.py's
         # lifespan (constructed and closed there), not by this consumer.
 
@@ -375,6 +384,14 @@ class OcrRequestedConsumer:
         self._connection: aio_pika.RobustConnection | None = None
         self._channel: aio_pika.RobustChannel | None = None
 
+    @property
+    def name(self) -> str:
+        return f"OcrRequestedConsumer[{self._queue_name}]"
+
+    @property
+    def is_connected(self) -> bool:
+        return self._connection is not None and not self._connection.is_closed
+
     async def start(self) -> None:
         prefetch = self._prefetch_count or self._settings.effective_prefetch_count
         self._connection = await aio_pika.connect_robust(self._settings.rabbitmq_url)
@@ -405,7 +422,10 @@ class OcrRequestedConsumer:
 
     async def stop(self) -> None:
         if self._connection is not None:
-            await self._connection.close()
+            try:
+                await self._connection.close()
+            finally:
+                self._connection = None
         # The pool is shared with the API endpoints/ScanCompletedConsumer
         # and owned by main.py's lifespan, not by this consumer.
 

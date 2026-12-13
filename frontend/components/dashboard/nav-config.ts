@@ -11,6 +11,7 @@ import {
   FilePenLine,
   FileStack,
   FileText,
+  FolderUser,
   GitBranch,
   Gauge,
   Grid3x3,
@@ -75,6 +76,7 @@ export const navSections: NavSection[] = [
         icon: Workflow,
         href: "/tasks",
         liveBadge: "myOpenTasks",
+        tenantOnly: true,
       },
       // The notification inbox (3.2); the badge is the live unread count.
       {
@@ -82,9 +84,17 @@ export const navSections: NavSection[] = [
         icon: Bell,
         href: "/inbox",
         liveBadge: "myUnreadNotifications",
+        tenantOnly: true,
       },
       // Comments that mention me - readable even without document access (Phase 2).
-      { label: "Mentions", icon: AtSign, href: "/mentions" },
+      { label: "Mentions", icon: AtSign, href: "/mentions", tenantOnly: true },
+      // Every document the caller uploaded or owns, including private ones nobody else can see yet.
+      {
+        label: "My Documents",
+        icon: FolderUser,
+        href: "/my-documents",
+        permission: PermissionCodes.DOCM_DOCUMENTS_VIEW,
+      },
       // The caller's own private bookmarks (4.4) - never shown to anyone else.
       {
         label: "My Bookmarks",
@@ -166,6 +176,12 @@ export const navSections: NavSection[] = [
             permission: PermissionCodes.OS_OCR_TRIGGER,
           },
           {
+            label: "Scan inbox",
+            icon: ScanLine,
+            href: "/scan-inbox",
+            permission: PermissionCodes.SCAN_INBOX_FILE,
+          },
+          {
             label: "Review queue",
             icon: ClipboardCheck,
             href: "/documents/review",
@@ -221,17 +237,15 @@ export const navSections: NavSection[] = [
               PermissionCodes.ASM_ROLES_UPDATE_ROLE,
             ],
           },
-          // Permissions catalog is served by PermissionController, which was NOT
-          // part of the granular sweep (see UserController/UserRoleController/
-          // RoleController/RolePermissionController) - it still checks the
-          // legacy codes, so this nav item must too.
+          // Permissions catalog (PermissionController): gated on the asm.* codes the backend checks
+          // (QA-021: it used to gate on the deprecated role.view/role.manage).
           {
             label: "Permissions",
             icon: KeyRound,
             href: "/admin/permissions",
             permission: [
-              PermissionCodes.LEGACY_ROLE_VIEW,
-              PermissionCodes.LEGACY_ROLE_MANAGE,
+              PermissionCodes.ASM_ROLES_VIEW_ROLE,
+              PermissionCodes.ASM_ROLES_ASSIGN_PERMISSIONS,
             ],
           },
           // Departments double as workflow approver pools.
@@ -450,6 +464,14 @@ export const navSections: NavSection[] = [
             href: "/admin/sharing",
             adminOnly: true,
           },
+          // Scanner integration: office gateways, watched-folder sources and scanners. Tenant administrators.
+          {
+            label: "Scanners",
+            icon: ScanLine,
+            href: "/admin/scanning",
+            // Administrators hold the permission implicitly; a tenant admin can grant it to other roles.
+            permission: PermissionCodes.SCAN_SCANNERS_MANAGE,
+          },
           // Notification settings + delivery log (3.2). Any NOTIF capability gets in.
           {
             label: "Notification Settings",
@@ -472,14 +494,12 @@ export const navSections: NavSection[] = [
         icon: Server,
         items: [
           // Live stack health (Prometheus + Grafana, see infra/monitoring).
-          // Platform administrators always; tenant admins implicitly; anyone
-          // else through the shad.view-system-health-dashboard permission, which
-          // a tenant admin assigns via a role.
+          // Platform administrators only: the data spans every tenant (QA-002).
           {
             label: "System Monitoring",
             icon: Activity,
             href: "/admin/monitoring",
-            platformAdminOrPermission: PermissionCodes.SHAD_VIEW_SYSTEM_HEALTH,
+            platformAdminOnly: true,
           },
           // Every organisation on the platform - suspend, deactivate, destroy keys.
           {

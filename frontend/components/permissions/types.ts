@@ -27,6 +27,8 @@ export interface PermissionRecord {
   moduleName: string
   /** True for a permission kept only for backward compatibility (currently just the 4 original coarse codes: user.view/user.manage/role.view/role.manage) — no longer checked by the backend and hidden from the Role builder's grant picker (see `usePermissionCatalog`), but still shown wherever a role already holds it. */
   deprecated: boolean
+  /** Whether granting this code has any effect (QA-019): enforced | deprecated | redundant | reserved. */
+  enforcement?: "enforced" | "deprecated" | "redundant" | "reserved"
 }
 
 /** A verb available under a module (mirrors `PermissionActionResponse.java`). */

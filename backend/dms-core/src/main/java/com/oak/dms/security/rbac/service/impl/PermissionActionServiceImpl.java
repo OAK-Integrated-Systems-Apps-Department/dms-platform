@@ -67,7 +67,7 @@ public class PermissionActionServiceImpl implements PermissionActionService {
                 .actionCode(request.actionCode())
                 .actionName(request.actionName())
                 .description(request.description())
-                .createdBy(TenantContext.getUserId())
+                .createdBy(TenantContext.getUserIdOrNull())
                 .build();
 
         PermissionAction saved = permissionActionRepository.save(action);
@@ -118,7 +118,7 @@ public class PermissionActionServiceImpl implements PermissionActionService {
 
         action.setActionName(request.actionName());
         action.setDescription(request.description());
-        action.setUpdatedBy(TenantContext.getUserId());
+        action.setUpdatedBy(TenantContext.getUserIdOrNull());
         action.setUpdatedAt(OffsetDateTime.now());
 
         PermissionAction saved = permissionActionRepository.save(action);
@@ -149,7 +149,7 @@ public class PermissionActionServiceImpl implements PermissionActionService {
 
         action.setDeleted(true);
         action.setDeletedAt(OffsetDateTime.now());
-        action.setUpdatedBy(TenantContext.getUserId());
+        action.setUpdatedBy(TenantContext.getUserIdOrNull());
         action.setUpdatedAt(OffsetDateTime.now());
         permissionActionRepository.save(action);
         log.info("Deleted permission action {}", actionId);

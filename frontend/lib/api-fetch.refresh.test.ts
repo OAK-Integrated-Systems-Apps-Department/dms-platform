@@ -285,3 +285,27 @@ describe("refresh - uploads share the same behaviour", () => {
     expect(FakeXhr.sent).toBe(2)
   })
 })
+describe("refresh - authenticated caller without a tenant (platform administrator)", () => {
+  it("a 401 TENANT_CONTEXT_MISSING is returned as is: no refresh, no retry, original code preserved", async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url) === REFRESH
+        ? respond(200)
+        : new Response(JSON.stringify({ code: "TENANT_CONTEXT_MISSING", message: "no tenant" }), { status: 401 })
+    )
+
+    const error = await apiFetch(PROTECTED).catch((e) => e)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error.status).toBe(401)
+    expect(error.code).toBe("TENANT_CONTEXT_MISSING")
+    expect(calls(REFRESH)).toBe(0)
+    expect(calls(PROTECTED)).toBe(1)
+  })
+
+  it("an ordinary 401 (no such code) is still refreshed and retried", async () => {
+    refreshAnswer = { status: 200 }
+    const response = await apiFetch(PROTECTED)
+    expect(response.status).toBe(200)
+    expect(calls(REFRESH)).toBe(1)
+  })
+})

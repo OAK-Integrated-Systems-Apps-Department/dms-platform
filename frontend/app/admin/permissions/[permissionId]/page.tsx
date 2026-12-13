@@ -53,7 +53,7 @@ export default function PermissionDetailsPage() {
         {loading ? (
           <LoadingState message="Loading permission…" />
         ) : (
-        <PermissionGate permission={[PermissionCodes.LEGACY_ROLE_VIEW, PermissionCodes.LEGACY_ROLE_MANAGE]}>
+        <PermissionGate permission={[PermissionCodes.ASM_ROLES_VIEW_ROLE, PermissionCodes.ASM_ROLES_ASSIGN_PERMISSIONS]}>
         {permission ? (
           <div className="rounded-lg border border-border bg-card px-[30px] py-[26px] shadow-[var(--ledger-shadow)]">
             <h2 className="mb-6 font-heading text-[20px] font-semibold">

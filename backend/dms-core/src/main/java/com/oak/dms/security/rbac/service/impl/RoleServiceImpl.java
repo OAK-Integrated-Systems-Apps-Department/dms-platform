@@ -5,6 +5,7 @@ import com.oak.dms.security.rbac.mapper.RoleMapper;
 import com.oak.dms.security.rbac.entity.Role;
 import com.oak.dms.security.rbac.repository.RoleRepository;
 import com.oak.dms.security.rbac.repository.UserRoleRepository;
+import com.oak.dms.security.rbac.service.RoleNames;
 import com.oak.dms.security.rbac.service.RoleService;
 
 import com.oak.dms.security.rbac.dto.CreateRoleRequest;
@@ -53,8 +54,10 @@ public class RoleServiceImpl implements RoleService {
     @Override
     public RoleResponse createRole(CreateRoleRequest request) {
         UUID tenantId = TenantContext.getTenantId();
+        request = new CreateRoleRequest(RoleNames.normalize(request.roleName()), request.description(), request.status());
 
-        if (roleRepository.existsByTenantIdAndRoleNameAndDeletedFalse(tenantId, request.roleName())) {
+        if (roleRepository.existsByTenantIdAndRoleNameAndDeletedFalse(tenantId, request.roleName())
+                || roleRepository.existsByNormalizedNameInTenant(tenantId, request.roleName())) {
             throw new DuplicateResourceException("A role already exists named " + request.roleName());
         }
         // Keycloak realm roles are unique per realm and all tenants share
@@ -118,6 +121,9 @@ public class RoleServiceImpl implements RoleService {
     @Override
     public RoleResponse updateRole(UUID roleId, UpdateRoleRequest request) {
         Role role = findOwnedByCallerTenant(roleId);
+        // An explicit save always normalizes the submitted name (Assitant_Manager -> ASSITANT MANAGER), even when the
+        // person did not retype it. Nothing renames roles on its own: only a save does.
+        request = new UpdateRoleRequest(RoleNames.normalize(request.roleName()), request.description(), request.status());
         Map<String, Object> previousValue = Map.of(
                 "roleName", role.getRoleName(),
                 "description", role.getDescription() == null ? "" : role.getDescription(),
@@ -146,9 +152,11 @@ public class RoleServiceImpl implements RoleService {
         // future assign/revoke calls (which look the role up by current
         // name) keep resolving correctly.
         if (!request.roleName().equals(role.getRoleName())) {
-            if (roleRepository.existsByRoleNameAndDeletedFalse(request.roleName())) {
-                throw new DuplicateResourceException(
-                        "Role name '" + request.roleName() + "' is not available. Please choose another name.");
+            if (roleRepository.existsByRoleNameAndDeletedFalse(request.roleName())
+                    || roleRepository.existsByNormalizedNameInTenantExcluding(
+                            role.getTenantId(), request.roleName(), roleId)) {
+                throw new DuplicateResourceException("Role name '" + request.roleName()
+                        + "' conflicts with an existing role once normalized. Please choose another name.");
             }
             keycloakUserService.renameRealmRole(role.getTenantId(), role.getRoleName(), request.roleName());
         }

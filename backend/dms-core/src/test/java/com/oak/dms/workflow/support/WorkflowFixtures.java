@@ -208,8 +208,20 @@ public class WorkflowFixtures {
         return type.getDocumentTypeId();
     }
 
-    /** A document with one clean version, created through the real promoter. */
+    /**
+     * A document with one clean version, created through the real promoter and then OPEN to everyone who can reach its
+     * folder - the shared document most suites mean. A real upload starts private to its uploader; use
+     * {@link #privateUpload} for that.
+     */
     public UUID document(UUID tenantId, UUID documentTypeId, User owner, String title) {
+        UUID id = privateUpload(tenantId, documentTypeId, owner, title);
+        jdbcTemplate.update("delete from document_access where tenant_id = ? and document_id = ?", tenantId, id);
+        jdbcTemplate.update("update documents set access_mode = 'inherit' where tenant_id = ? and document_id = ?", tenantId, id);
+        return id;
+    }
+
+    /** A document exactly as an upload leaves it: restricted to its uploader until they share it. */
+    public UUID privateUpload(UUID tenantId, UUID documentTypeId, User owner, String title) {
         return documentKeptNextTo(tenantId, documentTypeId, owner, title, null);
     }
 

@@ -40,8 +40,8 @@ export default function PermissionListPage() {
   )
   const { hasAnyPermission } = usePermissions()
   const canView = hasAnyPermission(
-    PermissionCodes.LEGACY_ROLE_VIEW,
-    PermissionCodes.LEGACY_ROLE_MANAGE
+    PermissionCodes.ASM_ROLES_VIEW_ROLE,
+    PermissionCodes.ASM_ROLES_ASSIGN_PERMISSIONS
   )
 
   const [query, setQuery] = useState("")
@@ -207,8 +207,8 @@ export default function PermissionListPage() {
 
       <PermissionGate
         permission={[
-          PermissionCodes.LEGACY_ROLE_VIEW,
-          PermissionCodes.LEGACY_ROLE_MANAGE,
+          PermissionCodes.ASM_ROLES_VIEW_ROLE,
+          PermissionCodes.ASM_ROLES_ASSIGN_PERMISSIONS,
         ]}
       >
         <div className="mb-4 flex flex-wrap items-center gap-2.5">

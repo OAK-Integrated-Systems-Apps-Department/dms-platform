@@ -131,6 +131,8 @@ export default function Page() {
   const canView =
     permissionsLoading || hasPermission(PermissionCodes.DOCM_DOCUMENTS_VIEW)
   // Only people who can actually decide a task get the approvals panel.
+  // The security card (quarantine) is for people who may open the quarantine; everyone else would see an empty card.
+  const canSeeSecurity = hasPermission(PermissionCodes.DOCM_QUARANTINE_VIEW)
   const canApprove = hasAnyPermission(
     PermissionCodes.WA_TASK_APPROVE,
     PermissionCodes.WA_TASK_REJECT
@@ -266,7 +268,7 @@ export default function Page() {
                   : "flex min-w-0 flex-col gap-5 lg:col-span-3"
               }
             >
-              <AttentionPanel data={data} order={12} />
+              {canSeeSecurity && <AttentionPanel data={data} order={12} />}
               {canApprove && <PendingApprovalsPanel />}
               <div className="flex min-w-0 flex-1 flex-col [&>section]:flex-1">
                 <RecentActivityPanel

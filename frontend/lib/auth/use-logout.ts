@@ -1,5 +1,6 @@
 "use client"
 
+import { bumpIdentityEpoch } from "@/lib/auth/identity-epoch"
 import { useCallback, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
@@ -69,6 +70,7 @@ export function useLogout() {
     // tree that owns the React Query cache, so without this whoever signs in next in this tab would start out seeing
     // this person's cached data. Only now - a failed logout keeps the person's data on screen. The guard stays set:
     // the page is on its way out, and a second request now would be pointless.
+    bumpIdentityEpoch()
     queryClient.clear()
     router.push(ROUTES.LOGIN)
     router.refresh()

@@ -20,7 +20,12 @@ export class ApiError extends Error {
   /** The backend's optional structured `details` (a loop's chain, the invalid documents of a bulk request) - undefined when absent. */
   readonly details?: unknown
 
-  constructor(status: number, message: string, code?: string, details?: unknown) {
+  constructor(
+    status: number,
+    message: string,
+    code?: string,
+    details?: unknown
+  ) {
     super(message)
     this.name = "ApiError"
     this.status = status
@@ -80,6 +85,18 @@ export function isNetworkError(error: unknown): boolean {
 }
 
 /**
+ * An authenticated caller with no tenant profile (a platform administrator): `GET /users/me` answers 401
+ * TENANT_CONTEXT_MISSING by design. Distinct from `isSessionExpired`, which is a genuine loss of authentication.
+ */
+export function isNoTenantContext(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 401 &&
+    error.code === "TENANT_CONTEXT_MISSING"
+  )
+}
+
+/**
  * A friendly message for `error`, special-casing 403 the same way
  * `stores/roles-store.ts` and `stores/permissions-store.ts` each used to
  * (as two separate, near-identical `parseErrorMessage` helpers) - kept
@@ -91,6 +108,20 @@ export function isNetworkError(error: unknown): boolean {
 /** The user's organisation is suspended or closed - the server refuses everything they do. */
 export function isOrganisationInactive(error: unknown): boolean {
   return error instanceof ApiError && error.code === "ORGANISATION_INACTIVE"
+}
+
+/**
+ * The server refused an action because of the caller's permissions: a 403 that is not about a password prompt and
+ * not an inactive organisation (both have their own handling). This is an action-level failure - the page may well
+ * still be allowed - so it is a toast, never a redirect to the 403 page.
+ */
+export function isPermissionDenied(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 403 &&
+    !error.code?.startsWith("PASSWORD_") &&
+    !isOrganisationInactive(error)
+  )
 }
 
 export function friendlyMessage(

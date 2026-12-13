@@ -23,6 +23,7 @@ import org.mapstruct.Mapping;
 @Mapper(componentModel = "spring")
 public interface PermissionMapper {
 
+    @Mapping(target = "enforcement", expression = "java(com.oak.dms.security.rbac.catalog.PermissionEnforcement.of(permission.getPermissionCode()).wire())")
     @Mapping(target = "shared", ignore = true)
     @Mapping(target = "actionCode", ignore = true)
     @Mapping(target = "actionName", ignore = true)
@@ -36,6 +37,6 @@ public interface PermissionMapper {
         return new PermissionResponse(base.permissionId(), base.permissionCode(), base.name(),
                 base.description(), permission.getTenantId() == null, base.actionId(), action.getActionCode(),
                 action.getActionName(), module.getModuleId(), module.getModuleCode(), module.getModuleName(),
-                permission.isDeprecated(), base.createdAt(), base.updatedAt());
+                permission.isDeprecated(), base.enforcement(), base.createdAt(), base.updatedAt());
     }
 }

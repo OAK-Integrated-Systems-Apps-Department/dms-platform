@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { normalizeRoleName } from "./role-name"
+
 /**
  * Validation for the Add/Edit Role form. Kept separate from `types.ts` so
  * the zod schema (a runtime concern) doesn't leak into the plain
@@ -8,9 +10,13 @@ import { z } from "zod"
 export const roleFormSchema = z.object({
   name: z
     .string()
-    .trim()
-    .min(2, "Role name must be at least 2 characters")
-    .max(60, "Role name must be under 60 characters"),
+    .transform(normalizeRoleName)
+    .pipe(
+      z
+        .string()
+        .min(2, "Role name must be at least 2 characters")
+        .max(60, "Role name must be under 60 characters")
+    ),
   description: z
     .string()
     .trim()

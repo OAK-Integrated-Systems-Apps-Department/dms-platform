@@ -87,8 +87,7 @@ interface UsePermissionCatalogResult {
  */
 export function usePermissionCatalog(
   gatePermissions: string[] = [
-    PermissionCodes.LEGACY_ROLE_VIEW,
-    PermissionCodes.LEGACY_ROLE_MANAGE,
+    PermissionCodes.ASM_ROLES_VIEW_ROLE,
     PermissionCodes.ASM_ROLES_ASSIGN_PERMISSIONS,
   ]
 ): UsePermissionCatalogResult {
@@ -143,6 +142,23 @@ export function usePermissionCatalog(
   }
 }
 
+/**
+ * Says so, in the picker, when granting a permission would do nothing (QA-019). Nothing is hidden or removed - existing
+ * roles keep these codes - but an administrator must not believe a checkbox protects or unlocks something it does not.
+ */
+function enforcementSuffix(enforcement: PermissionRecord["enforcement"] | undefined): string {
+  switch (enforcement) {
+    case "reserved":
+      return " (not enforced yet)"
+    case "redundant":
+      return " (not honoured - enforced by another permission)"
+    case "deprecated":
+      return " (deprecated)"
+    default:
+      return ""
+  }
+}
+
 function buildPermissionGroups(
   permissions: PermissionRecord[],
   modules: PermissionModuleRecord[],
@@ -172,7 +188,7 @@ function buildPermissionGroups(
     if (!actionPermissions || actionPermissions.length === 0) continue
 
     const leaves: PermissionItem[] = actionPermissions
-      .map((p) => ({ id: p.code, label: p.name }))
+      .map((p) => ({ id: p.code, label: p.name + enforcementSuffix(p.enforcement) }))
       .sort((a, b) => a.label.localeCompare(b.label))
 
     const item: PermissionItem =

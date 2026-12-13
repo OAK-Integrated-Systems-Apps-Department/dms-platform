@@ -59,7 +59,7 @@ public class PermissionModuleServiceImpl implements PermissionModuleService {
                 .moduleCode(request.moduleCode())
                 .moduleName(request.moduleName())
                 .description(request.description())
-                .createdBy(TenantContext.getUserId())
+                .createdBy(TenantContext.getUserIdOrNull())
                 .build();
 
         PermissionModule saved = permissionModuleRepository.save(module);
@@ -100,7 +100,7 @@ public class PermissionModuleServiceImpl implements PermissionModuleService {
 
         module.setModuleName(request.moduleName());
         module.setDescription(request.description());
-        module.setUpdatedBy(TenantContext.getUserId());
+        module.setUpdatedBy(TenantContext.getUserIdOrNull());
         module.setUpdatedAt(OffsetDateTime.now());
 
         PermissionModule saved = permissionModuleRepository.save(module);
@@ -131,7 +131,7 @@ public class PermissionModuleServiceImpl implements PermissionModuleService {
 
         module.setDeleted(true);
         module.setDeletedAt(OffsetDateTime.now());
-        module.setUpdatedBy(TenantContext.getUserId());
+        module.setUpdatedBy(TenantContext.getUserIdOrNull());
         module.setUpdatedAt(OffsetDateTime.now());
         permissionModuleRepository.save(module);
         log.info("Deleted permission module {}", moduleId);

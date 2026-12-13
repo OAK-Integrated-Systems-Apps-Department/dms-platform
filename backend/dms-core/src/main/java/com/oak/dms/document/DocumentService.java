@@ -203,6 +203,12 @@ public interface DocumentService {
     /** Soft-delete only - see this interface's implementation for why no physical object is purged. */
     void deleteDocument(UUID documentId);
 
+    /**
+     * {@link #deleteDocument} for records disposal: the caller is authorised by the retention permission, so it
+     * need not own or manage the document - edit access is still required.
+     */
+    void disposeDocument(UUID documentId);
+
     // ---------------------------------------------------------------- OCR
     // Re-applied from the OCR branch unchanged in intent. Every one of these
     // is a READ of a version that already exists and has already passed the

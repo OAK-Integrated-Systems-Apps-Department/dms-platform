@@ -48,6 +48,7 @@ public class AuthService {
     private final UserRepository userRepository;
     private final AuditService auditService;
     private final OrganisationStatusGuard organisationStatus;
+    private final RevokedSessions revokedSessions;
 
     /**
      * Whether {@code username} needs an OTP code to sign in. Returns false
@@ -275,6 +276,13 @@ public class AuthService {
             keycloakAuthClient.revokeRefreshToken(refreshToken);
         }
         cookieService.clearSessionCookies(response);
+
+        // The access token is verified by the time it reaches here (bearer authentication ran first); remember its session
+        // so it stops working now rather than when it expires (QA-004).
+        var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getPrincipal() instanceof org.springframework.security.oauth2.jwt.Jwt jwt) {
+            revokedSessions.revoke(RevokedSessionFilter.sessionKey(jwt), jwt.getExpiresAt());
+        }
 
         // TenantContext may or may not be bound here, depending on whether
         // the caller's access token was still valid at logout time -

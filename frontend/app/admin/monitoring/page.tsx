@@ -19,6 +19,7 @@ import {
 } from "lucide-react"
 
 import { AdminBreadcrumb } from "@/components/admin/admin-breadcrumb"
+import { AccessDeniedView } from "@/components/errors/access-denied-view"
 import { DashboardShell } from "@/components/layout/dashboard-shell"
 import { AlertsCard } from "@/components/monitoring/alerts-card"
 import { DependencyHealthCard } from "@/components/monitoring/dependency-health"
@@ -409,17 +410,7 @@ export default function SystemMonitoringPage() {
       {isPending ? (
         <LoadingState message="Checking your access…" />
       ) : !canView ? (
-        <div className="sm-reveal rounded-lg border border-border bg-card px-6 py-16 text-center">
-          <p className="text-[14px] font-semibold">
-            You don&apos;t have access to system monitoring
-          </p>
-          <p className="mx-auto mt-1.5 max-w-[420px] text-[12.5px] leading-[1.6] text-muted-foreground">
-            These figures cover the whole installation — the host, the
-            database and every organisation on it — so it needs its own
-            permission. Ask your administrator to give you a role with
-            &ldquo;View System Health Dashboard&rdquo;.
-          </p>
-        </div>
+        <AccessDeniedView />
       ) : snapshot.isPending ? (
         <MonitoringSkeleton />
       ) : snapshot.isError ? (

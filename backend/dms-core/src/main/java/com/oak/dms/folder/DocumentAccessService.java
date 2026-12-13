@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -64,7 +65,13 @@ public class DocumentAccessService {
      * @param workflowReadable documents a running approval lets them read - see {@link DocumentApprovals}
      */
     public record DocumentAccessView(FolderAccessView folders, Map<UUID, FolderAccessLevel> granted, boolean admin,
-                                     boolean anyRestricted, Set<UUID> workflowReadable) {
+                                     boolean anyRestricted, Set<UUID> workflowReadable, UUID userId) {
+
+        /** A view with no known user: nothing owner-specific is applied (used where only folder rules matter). */
+        public DocumentAccessView(FolderAccessView folders, Map<UUID, FolderAccessLevel> granted, boolean admin,
+                                  boolean anyRestricted, Set<UUID> workflowReadable) {
+            this(folders, granted, admin, anyRestricted, workflowReadable, null);
+        }
 
         /** Folder and document access only - no approval is running for this caller. */
         public DocumentAccessView(FolderAccessView folders, Map<UUID, FolderAccessLevel> granted, boolean admin,
@@ -77,6 +84,13 @@ public class DocumentAccessService {
                     : document.getAccessMode() == FolderAccessMode.restricted
                     ? granted.getOrDefault(document.getDocumentId(), FolderAccessLevel.none)
                     : folders.level(document.getFolderId());
+            // The top level belongs to nobody, so the folder rule gives everyone "manage" there. Managing a document
+            // (who can see it, sharing it) is its owner's call: someone else's open document at the top level is
+            // theirs to edit, never to re-share or lock the owner out of. A folder's managers still manage what is in it.
+            if (!admin && document.getFolderId() == null && level == FolderAccessLevel.manage
+                    && userId != null && !Objects.equals(document.getOwnerUserId(), userId)) {
+                level = FolderAccessLevel.edit;
+            }
             // A template is only ever opened, downloaded or copied here - it's changed through
             // DocumentTemplateService, with the document-type permission, never as a document.
             if (document.isTemplate() && level.atLeast(FolderAccessLevel.view)) {
@@ -153,6 +167,21 @@ public class DocumentAccessService {
         return views;
     }
 
+    /**
+     * The documents whose own access list names the caller (or a role/department of theirs), admin or not. An
+     * admin's view skips this lookup because admins can open everything, but the Documents page still lists what
+     * was shared with them.
+     */
+    @Transactional(readOnly = true)
+    public Set<UUID> sharedWithCaller(UUID tenantId, UUID userId) {
+        Set<UUID> ids = new java.util.HashSet<>();
+        for (DocumentAccessEntry entry : accessRepository.findForPrincipals(tenantId, userId,
+                principals.roleIdsOf(tenantId, userId))) {
+            ids.add(entry.getDocumentId());
+        }
+        return ids;
+    }
+
     private DocumentAccessView build(UUID tenantId, UUID userId, FolderAccessView folders, boolean admin,
                                      Set<UUID> workflowReadable) {
         // Deleted ones too: a restricted document in the recycle bin must stay open to the people on its
@@ -170,7 +199,7 @@ public class DocumentAccessService {
                 return best;
             });
         }
-        return new DocumentAccessView(folders, granted, admin, anyRestricted, workflowReadable);
+        return new DocumentAccessView(folders, granted, admin, anyRestricted, workflowReadable, userId);
     }
 
     /** Restricted documents the caller isn't on the list of - left out of exports. */
@@ -201,6 +230,20 @@ public class DocumentAccessService {
         return counts;
     }
 
+    /**
+     * For removing or moving a document: edit on it, and it is the caller's own - or manage on it (its folder's
+     * managers, a tenant administrator). Someone who can merely edit a shared document cannot delete or file away
+     * another person's work.
+     */
+    public Document requireOwnerOrManager(DocumentAccessView view, Document document) {
+        require(view, document, FolderAccessLevel.edit);
+        if (view.level(document).atLeast(FolderAccessLevel.manage)
+                || Objects.equals(document.getOwnerUserId(), TenantContext.getUserId())) {
+            return document;
+        }
+        return require(view, document, FolderAccessLevel.manage);
+    }
+
     /** The document if the caller has at least {@code needed} on it: 404 when they can't open it, 403 when they can't do this. */
     public Document require(DocumentAccessView view, Document document, FolderAccessLevel needed) {
         FolderAccessLevel level = view.level(document);
@@ -220,7 +263,12 @@ public class DocumentAccessService {
     public DocumentAccessResponse getAccess(UUID documentId) {
         DocumentAccessView view = forCaller();
         Document document = require(view, find(documentId), FolderAccessLevel.view);
-        FolderAccessLevel mine = view.level(document);
+        return describe(view, document, view.level(document));
+    }
+
+    /** The access panel's answer for a document the caller's own level on which is already known. */
+    private DocumentAccessResponse describe(DocumentAccessView view, Document document, FolderAccessLevel mine) {
+        UUID documentId = document.getDocumentId();
         if (document.getAccessMode() == FolderAccessMode.restricted) {
             return new DocumentAccessResponse(documentId, FolderAccessMode.restricted.name(),
                     FolderAccessMode.restricted.name(), document.getFolderId(), null, null,
@@ -299,7 +347,11 @@ public class DocumentAccessService {
                 .newValue(current)
                 .log();
         granted.ifPresent(events::publishEvent);
-        return getAccess(documentId);
+        // Answer from what was just written. Re-authorising the caller through getAccess() here would read their access
+        // entries from a cache keyed to the state BEFORE this change: someone who has just made their own open document
+        // private again would be told it does not exist, and the change rolled back.
+        return describe(forCaller(), document, mode == FolderAccessMode.restricted
+                ? FolderAccessLevel.manage : forCaller().level(document));
     }
 
     private Document find(UUID documentId) {

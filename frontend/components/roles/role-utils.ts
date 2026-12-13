@@ -1,3 +1,5 @@
+import { normalizeRoleName } from "./role-name"
+
 /**
  * Role names are stored underscore-separated with no spaces — Keycloak
  * realm role names are space-sensitive throughout the rest of the app
@@ -17,12 +19,10 @@ export function formatRoleNameForDisplay(name: string): string {
 }
 
 /**
- * Inverse of `formatRoleNameForDisplay` — converts a space-form name (what
- * the user types/sees in the Add/Edit Role form) back to the underscored
- * form the backend stores and Keycloak expects. Apply this only right
- * before sending a name to the backend (`roleName` in the create/update
- * payload) — never for display, and never to a value already underscored.
+ * The name sent to the backend: the canonical form (upper case, single spaces - see `normalizeRoleName`). The backend
+ * applies the same rule, so what the person saw and what is stored are equal. Saving a role always sends the
+ * canonical form, even for a legacy name that was not retyped (Assitant_Manager -> ASSITANT MANAGER).
  */
 export function toBackendRoleName(name: string): string {
-  return name.trim().replace(/\s+/g, "_")
+  return normalizeRoleName(name)
 }

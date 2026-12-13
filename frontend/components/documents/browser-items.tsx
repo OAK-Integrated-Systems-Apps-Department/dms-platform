@@ -452,7 +452,7 @@ export function FolderTile({
       </button>
       {folder.restricted && (
         <span
-          title="Only specific people and roles can open this folder"
+          title="Only specific people, roles and departments can open this folder"
           className={cn(
             "absolute top-2.5 inline-flex h-6 items-center justify-center gap-1 rounded-btn bg-muted px-2.5 text-[12px] font-semibold whitespace-nowrap text-muted-foreground",
             // Leaves room for the checkbox in the corner.
