@@ -30,7 +30,13 @@ function Msiexec($args2) {
     $p = Start-Process msiexec -ArgumentList $args2 -Wait -PassThru
     return $p.ExitCode
 }
-function AppsEntries { @(Get-Package -Name "DMS-Gateway" -ErrorAction SilentlyContinue) }
+# What Settings > Apps lists is the Uninstall registry keys (per-user installs live under HKCU). Get-Package does not see a per-user
+# MSI on every machine (it found nothing on the CI runner), so read the keys themselves.
+$uninstallKeys = @("HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+    "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+    "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*")
+function AppsEntries { @(Get-ItemProperty $uninstallKeys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq "DMS-Gateway" }) }
+function AppsNames { (Get-ItemProperty $uninstallKeys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "*Gateway*" -or $_.DisplayName -like "*DMS*" } | ForEach-Object { $_.DisplayName }) -join ", " }
 function Shortcuts {
     @(Get-ChildItem (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\DMS") -Filter "DMS-Gateway.lnk" -ErrorAction SilentlyContinue) +
     @(Get-ChildItem ([Environment]::GetFolderPath("Desktop")) -Filter "DMS-Gateway.lnk" -ErrorAction SilentlyContinue)
@@ -48,7 +54,7 @@ try {
     Check "install: DMS-Gateway.exe is in %LOCALAPPDATA%\DMS-Gateway" (Test-Path $exe)
     Check "install: a Java runtime is bundled, so no Java is needed" ((Test-Path (Join-Path $install "runtime\bin\server\jvm.dll")) -and (Test-Path (Join-Path $install "app\scan-gateway.jar")))
     Check "install: Start menu and desktop shortcuts" ((Shortcuts).Count -eq 2) "found $((Shortcuts).Count)"
-    Check "install: exactly one entry in Apps" ((AppsEntries).Count -eq 1)
+    Check "install: exactly one entry in Apps" ((AppsEntries).Count -eq 1) "found $((AppsEntries).Count); names like DMS/Gateway: [$(AppsNames)]"
 
     # ---- an unusable pairing code is refused cleanly -------------------------------------------------------------------
     $bad = Start-Process $exe -ArgumentList "--pair", "BADCODE", "--url", "http://127.0.0.1:9" -Wait -PassThru -WorkingDirectory $work

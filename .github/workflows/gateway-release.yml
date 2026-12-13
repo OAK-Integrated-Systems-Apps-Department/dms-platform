@@ -207,6 +207,9 @@ jobs:
         if: matrix.kind == 'deb'
         working-directory: backend/scan-gateway/target/package
         run: |
+          # A CI runner has no desktop, so xdg-desktop-menu (run by the package's post-install step) finds no menu folder and
+          # the install fails with exit 3. Create the folders a desktop always has; a real PC already has them.
+          sudo mkdir -p /usr/share/desktop-directories /usr/share/applications /etc/xdg/menus/applications-merged
           sudo apt-get install -y ./*.deb
           launcher="$(dpkg -L dms-gateway | grep -E '/bin/DMS-Gateway$' | head -1)"
           echo "launcher: $launcher"
