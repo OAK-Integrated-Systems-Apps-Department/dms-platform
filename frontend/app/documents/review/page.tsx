@@ -4,6 +4,7 @@ import { LoadFailed } from "@/components/ui/load-failed"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 
+import { GuardedRoute } from "@/components/admin/guarded-route"
 import { AdminBreadcrumb } from "@/components/admin/admin-breadcrumb"
 import { DashboardShell } from "@/components/layout/dashboard-shell"
 import { ReviewQueueTable } from "@/components/documents/review-queue-table"
@@ -13,6 +14,7 @@ import { TablePagination } from "@/components/ui/table-pagination"
 import { isNetworkError } from "@/lib/api-error"
 import type { ReviewQueueItem } from "@/lib/documents/api"
 import { useReviewQueue } from "@/lib/documents/use-review-queue"
+import { PermissionCodes } from "@/lib/auth/permission-codes"
 import { usePageTitle } from "@/lib/use-page-title"
 
 const DEFAULT_PAGE_SIZE = 25
@@ -30,7 +32,7 @@ const DEFAULT_PAGE_SIZE = 25
  * the caller can see. The access filter is applied in the query, not to the
  * page afterwards, so the count is honest too.
  */
-export default function ReviewQueuePage() {
+function ReviewQueuePageBody() {
   usePageTitle("Review Queue")
 
   const router = useRouter()
@@ -97,5 +99,16 @@ export default function ReviewQueuePage() {
         </>
       )}
     </DashboardShell>
+  )
+}
+
+export default function ReviewQueuePage() {
+  return (
+    <GuardedRoute
+      permission={PermissionCodes.OS_REVIEW_VIEW_QUEUE}
+      activeLabel="Review Queue"
+    >
+      <ReviewQueuePageBody />
+    </GuardedRoute>
   )
 }

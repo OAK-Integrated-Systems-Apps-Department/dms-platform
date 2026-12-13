@@ -151,7 +151,7 @@ public class DocumentController {
                     + "says which side of the link the returned documents are on: relatedTo=X&relationshipType=SUPERSEDES&direction=source "
                     + "is the documents that supersede X. ownerId and ownerDepartmentId keep documents owned by that user and/or "
                     + "department (access filtering still applies). Normal listings hold only Active documents; view=archive "
-                    + "lists the Inactive and Archived ones instead (needs crm.view-archive). Newest first by default.")
+                    + "lists the Inactive and Archived ones instead (needs crm.view-archive). openOnly=true leaves out documents that have their own access list (private to their owner until shared). Newest first by default.")
     public PageResponse<DocumentListItem> listDocuments(
             @RequestParam(value = "folderId", required = false) UUID folderId,
             @RequestParam(value = "all", defaultValue = "false") boolean all,
@@ -164,8 +164,9 @@ public class DocumentController {
             @RequestParam(value = "ownerId", required = false) UUID ownerId,
             @RequestParam(value = "ownerDepartmentId", required = false) UUID ownerDepartmentId,
             @RequestParam(value = "view", defaultValue = "active") String view,
+            @RequestParam(value = "openOnly", defaultValue = "false") boolean openOnly,
             @PageableDefault(size = 25, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        OwnerFilter owner = new OwnerFilter(ownerId, ownerDepartmentId);
+        OwnerFilter owner = new OwnerFilter(ownerId, ownerDepartmentId, openOnly);
         if ("archive".equalsIgnoreCase(view)) {
             // CRM-FR-005: the Inactive / Archive view is for people allowed to see it, over every folder they can access.
             if (!authorizationService.hasPermission(com.oak.dms.security.rbac.catalog.PermissionCodes.CRM_VIEW_ARCHIVE)) {

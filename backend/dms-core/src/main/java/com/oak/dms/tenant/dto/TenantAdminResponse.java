@@ -19,6 +19,15 @@ public record TenantAdminResponse(
         /** The administrator has set their own password (accepted the invitation). */
         boolean verified,
         OffsetDateTime lastLoginAt,
-        OffsetDateTime createdAt
+        OffsetDateTime createdAt,
+        /** They have accepted their invitation: signed in once, or chosen their own password. Pending invitations are not. */
+        boolean activated,
+        /** Follow-ups that did not complete (for example INVITATION_NOT_SENT after adding); empty in the list. */
+        java.util.List<String> warnings
 ) {
+    public TenantAdminResponse withWarnings(java.util.List<String> warnings) {
+        return new TenantAdminResponse(userId, username, email, firstName, lastName, displayName, status, verified,
+                lastLoginAt, createdAt, activated, java.util.List.copyOf(warnings));
+    }
+
 }

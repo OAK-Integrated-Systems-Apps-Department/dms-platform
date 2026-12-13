@@ -221,6 +221,10 @@ export interface TenantAdminDto {
   verified: boolean
   lastLoginAt: string | null
   createdAt: string
+  /** accepted the invitation (signed in once or chose a password); a pending invitation is not activated */
+  activated: boolean
+  /** follow-ups that did not complete, e.g. INVITATION_NOT_SENT after adding; empty in the list */
+  warnings?: string[]
 }
 
 /** The people who administer an organisation - platform admins only. */
@@ -260,6 +264,55 @@ export async function updateTenantAdmin(
   )
 }
 
+/** Most administrators one organisation can have (the backend refuses an 11th with 409). */
+export const MAX_TENANT_ADMINS = 10
+
+/**
+ * Adds another administrator to an existing organisation: a new account, granted the administrator role and emailed an
+ * invitation to set its password. The email and username must be new (409 EMAIL_IN_USE / USERNAME_IN_USE).
+ */
+export async function addTenantAdmin(
+  confirm: PasswordConfirmation,
+  tenantId: string,
+  admin: {
+    firstName: string
+    lastName?: string
+    email: string
+    username: string
+  }
+): Promise<TenantAdminDto> {
+  return apiFetchJson(
+    `${BASE}/${tenantId}/admins`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...confirmationHeaders(confirm) },
+      body: JSON.stringify(admin),
+    },
+    "Could not add the administrator."
+  )
+}
+
+export interface RemoveTenantAdminResult {
+  adminAccessRemoved: boolean
+  warnings: AdminPasswordResetWarning[]
+}
+
+/**
+ * Takes administrator access away from someone and signs them out. Their account and documents stay. Refused (409) for
+ * an organisation's only administrator.
+ */
+export async function removeTenantAdmin(
+  confirm: PasswordConfirmation,
+  tenantId: string,
+  userId: string
+): Promise<RemoveTenantAdminResult> {
+  return apiFetchJson(
+    `${BASE}/${tenantId}/admins/${userId}`,
+    { method: "DELETE", headers: confirmationHeaders(confirm) },
+    "Could not remove the administrator."
+  )
+}
+
 /** Sends the invitation email again, to an administrator who has not set a password yet. */
 export async function resendTenantAdminInvite(
   tenantId: string,
@@ -269,5 +322,32 @@ export async function resendTenantAdminInvite(
     `${BASE}/${tenantId}/admins/${userId}/resend-invite`,
     { method: "POST" },
     "Could not send the invitation."
+  )
+}
+
+/** Follow-up steps of a reset that did not complete (the reset email itself was sent). */
+export type AdminPasswordResetWarning =
+  | "SESSIONS_NOT_ENDED"
+  | "ACCESS_TOKENS_NOT_REVOKED"
+  | "AUDIT_NOT_RECORDED"
+
+export interface AdminPasswordResetResult {
+  resetEmailSent: boolean
+  warnings: AdminPasswordResetWarning[]
+}
+
+/**
+ * Emails a tenant administrator a link to choose a new password (earlier links stop working) and ends their existing
+ * sessions. Needs the platform administrator's own password. No password or token is sent, returned or stored.
+ */
+export async function sendTenantAdminPasswordResetLink(
+  confirm: PasswordConfirmation,
+  tenantId: string,
+  userId: string
+): Promise<AdminPasswordResetResult> {
+  return apiFetchJson(
+    `${BASE}/${tenantId}/admins/${userId}/reset-password`,
+    { method: "POST", headers: confirmationHeaders(confirm) },
+    "Could not send the password reset link."
   )
 }

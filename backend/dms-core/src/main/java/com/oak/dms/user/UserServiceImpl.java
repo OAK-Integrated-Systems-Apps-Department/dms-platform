@@ -498,17 +498,23 @@ public class UserServiceImpl implements UserService {
         String displayName = user.getDisplayName();
         String email = user.getEmail();
 
-        // A real DELETE FROM users, not another flavor of the soft-delete
-        // deactivateUser already does - see V13__allow_hard_delete_of_users
-        // for the ON DELETE SET NULL / CASCADE behavior this relies on for
-        // every other table with a foreign key to users.user_id.
-        userRepository.delete(user);
+        // A real DELETE FROM users. The foreign keys to users(user_id) are deliberately NOT cascading (authorship, ownership,
+        // audit-adjacent history, notifications and workflow records must outlive the account), so this only succeeds for a
+        // user nothing refers to. The delete is flushed NOW, before anything irreversible happens: a user that is still
+        // referenced is refused here with a clear 409, and Keycloak is never touched (QA-018 - the account used to be deleted
+        // in Keycloak first and the database delete then failed at commit, leaving an active application user whose
+        // identity no longer existed).
+        try {
+            userRepository.delete(user);
+            userRepository.flush();
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            log.info("Refused permanent delete of user {}: still referenced ({})", userId, e.getMostSpecificCause().getMessage());
+            throw new InvalidUserStateException("This user still owns, authored or received records and can't be permanently "
+                    + "deleted - deactivate instead, which keeps that history intact.");
+        }
 
-        // Same call order as deactivateUser/reactivateUser (DB write,
-        // then Keycloak) and the same reasoning: the class-level
-        // @Transactional means if this throws, the delete() above never
-        // actually commits, so a Keycloak-side failure can't leave the
-        // local row gone while the account still exists there.
+        // Only now, with the database delete known to satisfy every constraint, remove the identity. If Keycloak fails the
+        // class-level @Transactional rolls the delete back, so neither side changes.
         keycloakUserService.deleteUser(keycloakId);
         log.info("Permanently deleted user {}", userId);
 

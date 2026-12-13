@@ -121,10 +121,32 @@ public class IngestionGateImpl implements IngestionGate {
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
+    static final int MAX_FILENAME_LENGTH = 255;
+
+    static void requireUsableFilename(String name) {
+        if (name == null) {
+            return;
+        }
+        if (name.length() > MAX_FILENAME_LENGTH) {
+            throw new com.oak.dms.common.exception.InvalidFilenameException(
+                    "The file name is too long (" + MAX_FILENAME_LENGTH + " characters at most).");
+        }
+        for (int i = 0; i < name.length(); i++) {
+            if (Character.isISOControl(name.charAt(i))) {
+                throw new com.oak.dms.common.exception.InvalidFilenameException(
+                        "The file name contains a control character.");
+            }
+        }
+    }
+
     @Override
     public IngestionTicketResponse submit(IngestionRequest request) {
         UUID tenantId = TenantContext.getTenantId();
         UUID userId = TenantContext.getUserId();
+
+        // 0. The name is stored, shown and written to audit rows (varchar(255)): refuse an unusable one now, with a clear
+        // 400, rather than accept the upload and fail later in the background (QA-020).
+        requireUsableFilename(request.originalFilename());
 
         // 1. Engine + staging, compatibility - fail before reading any bytes.
         ScanEngine engine = scanEngineResolver.resolveForTenant(tenantId);

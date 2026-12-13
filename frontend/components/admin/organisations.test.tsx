@@ -16,11 +16,12 @@ const mocks = vi.hoisted(() => ({
   destroyOrganisationKeys: vi.fn(),
   updateTenantAdmin: vi.fn(),
   resendTenantAdminInvite: vi.fn(),
+  addTenantAdmin: vi.fn(),
   fetchOnlineEditingAllowed: vi.fn(),
   setOnlineEditingAllowed: vi.fn(),
 }))
 
-vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }))
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() } }))
 vi.mock("@/lib/tenants/admin-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/tenants/admin-api")>()),
   ...mocks,
@@ -251,6 +252,7 @@ function admin(overrides: Partial<TenantAdminDto> = {}): TenantAdminDto {
     displayName: "Ada Admin",
     status: "active",
     verified: true,
+    activated: true,
     lastLoginAt: null,
     createdAt: "2026-10-20T10:00:00Z",
     ...overrides,
@@ -454,5 +456,178 @@ describe("Organisations: the platform administrator allows or stops online editi
     renderScreen([org({ deactivated: true, deactivatedAt: "2026-10-21T10:00:00Z" })])
 
     expect(await toggle("Acme Ltd")).toHaveAttribute("aria-disabled", "true")
+  })
+})
+
+describe("Organisations: Reset password action for tenant administrators", () => {
+  beforeEach(() => {
+    Object.values(mocks).forEach((mock) => mock.mockReset())
+  })
+
+  async function openOrg(overrides: Partial<OrganisationDto> = {}) {
+    renderScreen([org(overrides)], [admin(), BEA])
+    fireEvent.click(await screen.findByRole("button", { name: /^Edit/ }))
+    return await screen.findByRole("dialog")
+  }
+
+  it("is offered for each administrator of an active organisation and opens the reset dialog", async () => {
+    const sheet = await openOrg()
+    await within(sheet).findByText("Ada Admin")
+    expect(within(sheet).getAllByRole("button", { name: /Reset password/ })).toHaveLength(2)
+
+    fireEvent.click(within(sheet).getAllByRole("button", { name: /Reset password/ })[0])
+    const dialog = await screen.findByRole("alertdialog")
+    expect(within(dialog).getByRole("heading", { name: "Send password reset link" })).toBeTruthy()
+    expect(within(dialog).getByText("Acme Ltd")).toBeTruthy()
+  })
+})
+
+describe("Organisations: administrators can be added to an organisation that already exists", () => {
+  beforeEach(() => {
+    Object.values(mocks).forEach((mock) => mock.mockReset())
+  })
+
+  async function openSheet(admins: TenantAdminDto[]) {
+    renderScreen([org()], admins)
+    fireEvent.click(await screen.findByRole("button", { name: /^Edit/ }))
+    return within(await screen.findByRole("dialog"))
+  }
+
+  it("adds an administrator with the password, and refreshes the list", async () => {
+    mocks.addTenantAdmin.mockResolvedValue(admin({ userId: "u3" }))
+    const sheet = await openSheet([admin()])
+    await sheet.findByText("Ada Admin")
+    fireEvent.click(sheet.getByRole("button", { name: /Add administrator/ }))
+    const form = within(await sheet.findByRole("group", { name: "Add administrator" }))
+
+    const add = form.getByRole("button", { name: "Add administrator" })
+    expect(add).toBeDisabled()
+    fireEvent.change(form.getByLabelText("Email"), { target: { value: "cy@acme.example.com" } })
+    fireEvent.change(form.getByLabelText("Username"), { target: { value: "cy.admin" } })
+    fireEvent.change(form.getByLabelText("First name"), { target: { value: "Cy" } })
+    fireEvent.change(form.getByLabelText("Your password"), { target: { value: "my-own-password" } })
+    expect(add).toBeEnabled()
+    fireEvent.click(add)
+
+    await waitFor(() => expect(mocks.addTenantAdmin).toHaveBeenCalled())
+    const [confirmation, tenantId, body] = mocks.addTenantAdmin.mock.calls[0]
+    expect(confirmation).toEqual({ password: "my-own-password", code: undefined })
+    expect(tenantId).toBe("t1")
+    expect(body).toEqual({
+      firstName: "Cy",
+      lastName: undefined,
+      email: "cy@acme.example.com",
+      username: "cy.admin",
+    })
+    await waitFor(() => expect(mocks.fetchTenantAdmins.mock.calls.length).toBeGreaterThan(1))
+  })
+
+  it("won't add someone whose email or username an administrator here already has", async () => {
+    const sheet = await openSheet([admin()])
+    await sheet.findByText("Ada Admin")
+    fireEvent.click(sheet.getByRole("button", { name: /Add administrator/ }))
+    const form = within(await sheet.findByRole("group", { name: "Add administrator" }))
+
+    fireEvent.change(form.getByLabelText("Email"), { target: { value: "ADA@acme.example.com" } })
+    fireEvent.change(form.getByLabelText("Username"), { target: { value: "Ada.Admin" } })
+    fireEvent.change(form.getByLabelText("First name"), { target: { value: "Dup" } })
+    fireEvent.change(form.getByLabelText("Your password"), { target: { value: "my-own-password" } })
+
+    expect(form.getByText(/already has this email/)).toBeTruthy()
+    expect(form.getByText(/already has this username/)).toBeTruthy()
+    expect(form.getByRole("button", { name: "Add administrator" })).toBeDisabled()
+  })
+
+  it("explains with an error toast, and opens nothing, when asked to remove the only administrator", async () => {
+    const { toast } = await import("sonner")
+    const only = await openSheet([admin()])
+    await only.findByText("Ada Admin")
+    fireEvent.click(only.getByRole("button", { name: /Remove access/ }))
+
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringMatching(/only administrator of Acme Ltd who can sign in.*accept their invitation/)
+    )
+    expect(screen.queryByRole("alertdialog")).toBeNull()
+  })
+
+  it("won't offer removal when the only other administrator is locked or disabled", async () => {
+    const { toast } = await import("sonner")
+    const sheet = await openSheet([
+      admin(),
+      admin({ userId: "u2", displayName: "Locked Lee", username: "lee", email: "lee@acme.example.com", status: "locked" }),
+    ])
+    await sheet.findByText("Ada Admin")
+    fireEvent.click(sheet.getAllByRole("button", { name: /Remove access/ })[0])
+
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/only administrator of Acme Ltd who can sign in/))
+    expect(screen.queryByRole("alertdialog")).toBeNull()
+  })
+
+  it("won't offer removal when the only other administrator has not accepted their invitation", async () => {
+    const { toast } = await import("sonner")
+    const sheet = await openSheet([
+      admin(),
+      admin({ userId: "u2", displayName: "Pending Pat", username: "pat", email: "pat@acme.example.com", verified: false, activated: false }),
+    ])
+    await sheet.findByText("Ada Admin")
+    fireEvent.click(sheet.getAllByRole("button", { name: /Remove access/ })[0])
+
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/who can sign in.*accept their invitation/))
+    expect(screen.queryByRole("alertdialog")).toBeNull()
+  })
+
+  it("warns, rather than claiming success, when the invitation email could not be sent after adding", async () => {
+    const { toast } = await import("sonner")
+    mocks.addTenantAdmin.mockResolvedValue(admin({ userId: "u3", warnings: ["INVITATION_NOT_SENT"] }))
+    const sheet = await openSheet([admin()])
+    await sheet.findByText("Ada Admin")
+    fireEvent.click(sheet.getByRole("button", { name: /Add administrator/ }))
+    const form = within(await sheet.findByRole("group", { name: "Add administrator" }))
+    fireEvent.change(form.getByLabelText(/first name/i), { target: { value: "Cy" } })
+    fireEvent.change(form.getByLabelText(/email/i), { target: { value: "cy@acme.example.com" } })
+    fireEvent.change(form.getByLabelText(/username/i), { target: { value: "cy.admin" } })
+    fireEvent.change(form.getByLabelText(/your password/i), { target: { value: "my-own-password" } })
+    fireEvent.click(form.getByRole("button", { name: /^Add administrator$/ }))
+
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(expect.stringMatching(/invitation email could not be sent/), expect.anything()))
+  })
+
+  it("lets a locked administrator be removed while an active one remains", async () => {
+    const sheet = await openSheet([
+      admin(),
+      admin({ userId: "u2", displayName: "Locked Lee", username: "lee", email: "lee@acme.example.com", status: "locked" }),
+    ])
+    await sheet.findByText("Locked Lee")
+    const buttons = sheet.getAllByRole("button", { name: /Remove access/ })
+    fireEvent.click(buttons[1])
+
+    expect(await screen.findByRole("alertdialog")).toBeTruthy()
+  })
+
+  it("offers to remove access to each of several administrators", async () => {
+    const sheet = await openSheet([admin(), BEA])
+    await sheet.findByText("Ada Admin")
+    expect(sheet.getAllByRole("button", { name: /Remove access/ })).toHaveLength(2)
+  })
+})
+
+describe("canRemoveAdmin mirrors the server's last-active-administrator rule", () => {
+  const a = admin()
+  const b = admin({ userId: "u2" })
+  const locked = admin({ userId: "u3", status: "locked" })
+  const disabled = admin({ userId: "u4", status: "disabled" })
+
+  it("needs another active administrator", async () => {
+    const { canRemoveAdmin } = await import("./organisations")
+    expect(canRemoveAdmin([a], a)).toBe(false)
+    expect(canRemoveAdmin([a, b], a)).toBe(true)
+  })
+
+  it("does not count locked or disabled administrators", async () => {
+    const { canRemoveAdmin } = await import("./organisations")
+    expect(canRemoveAdmin([a, locked], a)).toBe(false)
+    expect(canRemoveAdmin([a, disabled], a)).toBe(false)
+    expect(canRemoveAdmin([a, admin({ userId: "u9", verified: false, activated: false })], a)).toBe(false)
+    expect(canRemoveAdmin([a, locked], locked)).toBe(true)
   })
 })

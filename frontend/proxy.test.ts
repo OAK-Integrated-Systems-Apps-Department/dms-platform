@@ -2,7 +2,7 @@
 import { NextRequest } from "next/server"
 import { describe, expect, it } from "vitest"
 
-import { proxy } from "./proxy"
+import { sessionGate as proxy } from "./proxy"
 
 const ORIGIN = "http://dms.test"
 const ACCESS = "dms_access_token=a.b.c"

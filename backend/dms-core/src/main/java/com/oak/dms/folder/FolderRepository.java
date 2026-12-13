@@ -23,7 +23,7 @@ public interface FolderRepository extends JpaRepository<Folder, UUID> {
             + "and (f.createdBy is null or f.createdBy <> :userId) "
             + "and f.folderId in (select e.folderId from FolderAccessEntry e "
             + "where e.tenantId = :tenantId and ((e.principalType = com.oak.dms.folder.FolderAccessEntry.PrincipalType.user and e.principalId = :userId) "
-            + "or (e.principalType = com.oak.dms.folder.FolderAccessEntry.PrincipalType.role and e.principalId in :roleIds))) order by f.folderName")
+            + "or (e.principalType in (com.oak.dms.folder.FolderAccessEntry.PrincipalType.role, com.oak.dms.folder.FolderAccessEntry.PrincipalType.department) and e.principalId in :roleIds))) order by f.folderName")
     List<Folder> findSharedWith(@Param("tenantId") UUID tenantId, @Param("userId") UUID userId,
                                 @Param("roleIds") java.util.Collection<UUID> roleIds);
 

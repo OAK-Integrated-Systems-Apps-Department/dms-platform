@@ -188,6 +188,19 @@ app:
     session-minutes: ${IMPERSONATION_SESSION_MINUTES:30}
 
 dms:
+  scanintake:
+    # Direct scanning (the DMS server talks to office scanners itself) is limited to these networks, comma-separated
+    # CIDRs inside private space, each /16 or narrower. Empty (the default) = direct scanning is unavailable. A platform
+    # administrator then grants each organisation a subset per site (PUT /api/v1/platform/tenants/{id}/scan-direct-ranges).
+    direct-approved-ranges: ${SCAN_DIRECT_APPROVED_RANGES:}
+    # Folder holding the native gateway installers (.msi/.deb/.rpm/.pkg) and their gateway-manifest.json (see
+    # gateway-release.yml). Empty or unverifiable = nothing is offered for download.
+    gateway-artifacts-dir: ${SCAN_GATEWAY_ARTIFACTS_DIR:}
+  security:
+    # How many reverse proxies we operate sit in front of the app (QA-012). The client address is taken from
+    # X-Forwarded-For as the entry that many hops from the RIGHT, never the client-supplied leftmost one. 1 = a single
+    # nginx/ALB (also correct when it overwrites the header); 0 = no proxy, ignore the header, use the socket peer.
+    trusted-proxy-hops: ${TRUSTED_PROXY_HOPS:1}
   notification:
     mail-from: ${NOTIFICATION_MAIL_FROM:${MAIL_USERNAME:no-reply@oakdms.local}}
   # 1.5 External sharing. The HMAC key that signs the short-lived tokens handed to a share-link recipient (30 min,
@@ -476,6 +489,11 @@ dms:
     # with its own StorageLocation row overrides this; this is only the
     # zero-config fallback ("OAK provides storage for the client").
     default-provider: ${STORAGE_PROVIDER:FILE_SYSTEM}
+    # Guard rails for tenant-registered locations (QA-016, StorageLocationValidator). Endpoints must be https and resolve to
+    # public addresses unless allow-insecure-endpoints is true (local development only). FILE_SYSTEM locations may only be
+    # registered under filesystem-root; blank = not registrable through the API.
+    allow-insecure-endpoints: ${STORAGE_ALLOW_INSECURE_ENDPOINTS:false}
+    filesystem-root: ${STORAGE_FILESYSTEM_ROOT:}
     s3:
       # Blank = real AWS S3's own default endpoint. Set this to a MinIO or
       # SeaweedFS S3-gateway URL to point the same adapter at either instead.
@@ -877,9 +895,13 @@ management:
         dms.document.ingestion: 250ms,1s,5s,30s,2m,10m,30m
 
 springdoc:
+  # QA-008: the API description and Swagger UI are anonymous (SecurityConfig PUBLIC_ENDPOINTS) so they are on only where
+  # that is wanted - development by default; the production compose sets SPRINGDOC_ENABLED=false.
   swagger-ui:
+    enabled: ${SPRINGDOC_ENABLED:true}
     path: /swagger-ui.html
   api-docs:
+    enabled: ${SPRINGDOC_ENABLED:true}
     path: /v3/api-docs
 
 logging:

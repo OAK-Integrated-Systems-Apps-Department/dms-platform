@@ -2,6 +2,7 @@
 
 import { AdminBreadcrumb } from "@/components/admin/admin-breadcrumb"
 import { Organisations } from "@/components/admin/organisations"
+import { AccessDeniedView } from "@/components/errors/access-denied-view"
 import { DashboardShell } from "@/components/layout/dashboard-shell"
 import { LoadingState } from "@/components/ui/loading-state"
 import { useIsPlatformAdmin } from "@/lib/auth/use-is-platform-admin"
@@ -36,9 +37,7 @@ export default function OrganisationsPage() {
       ) : isPlatformAdmin ? (
         <Organisations />
       ) : (
-        <p className="text-[13px] text-muted-foreground">
-          Only platform administrators can manage organisations.
-        </p>
+        <AccessDeniedView />
       )}
     </DashboardShell>
   )

@@ -27,7 +27,8 @@ class PresetShareUnusedTest {
                 }
             }).map(f -> f.getFileName().toString()).collect(Collectors.toList());
         }
-        assertThat(users).containsExactly("PermissionCodes.java");
+        // PermissionEnforcement only labels the code as reserved (QA-019); it grants and checks nothing.
+        assertThat(users).containsExactlyInAnyOrder("PermissionCodes.java", "PermissionEnforcement.java");
     }
 
     @Test

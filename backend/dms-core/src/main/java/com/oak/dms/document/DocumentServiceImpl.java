@@ -61,7 +61,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -273,27 +275,29 @@ public class DocumentServiceImpl implements DocumentService {
         if (folderId != null && !allFolders) {
             folderAccessService.require(access.folders(), folderId, FolderAccessLevel.view);
         }
+        // The Documents page also lists what others have shared with the caller, and what they have shared with others.
+        Collection<UUID> shared = owner.openOnly() ? sharedListing(tenantId, access) : nonEmpty(Set.of());
         Page<Document> page;
         if (!access.seesEverything()) {
             // Folder access (V53), document access (V54) and workflow-scoped read access all apply.
             page = allFolders
                     ? documentRepository.findVisible(tenantId, title, states, nonEmpty(access.folders().hiddenFolderIds()),
                     access.grantedIds(), access.workflowReadableIds(), documentTypeId, excludeDocumentId, ownerId,
-                    ownerDepartmentId, pageable)
+                    ownerDepartmentId, owner.openOnly(), shared, pageable)
                     : folderId != null
                     ? documentRepository.findVisibleInFolder(tenantId, title, states, folderId, access.grantedIds(),
-                    access.workflowReadableIds(), documentTypeId, excludeDocumentId, ownerId, ownerDepartmentId, pageable)
+                    access.workflowReadableIds(), documentTypeId, excludeDocumentId, ownerId, ownerDepartmentId, owner.openOnly(), shared, pageable)
                     : documentRepository.findVisibleAtTopLevel(tenantId, title, states, access.grantedIds(),
-                    access.workflowReadableIds(), documentTypeId, excludeDocumentId, ownerId, ownerDepartmentId, pageable);
+                    access.workflowReadableIds(), documentTypeId, excludeDocumentId, ownerId, ownerDepartmentId, owner.openOnly(), shared, pageable);
         } else if (allFolders) {
             page = documentRepository.findLive(tenantId, title, states, documentTypeId, excludeDocumentId, ownerId,
-                    ownerDepartmentId, pageable);
+                    ownerDepartmentId, owner.openOnly(), shared, pageable);
         } else if (folderId != null) {
             page = documentRepository.findLiveInFolder(tenantId, title, states, folderId, documentTypeId, excludeDocumentId,
-                    ownerId, ownerDepartmentId, pageable);
+                    ownerId, ownerDepartmentId, owner.openOnly(), shared, pageable);
         } else {
             page = documentRepository.findLiveAtTopLevel(tenantId, title, states, documentTypeId, excludeDocumentId, ownerId,
-                    ownerDepartmentId, pageable);
+                    ownerDepartmentId, owner.openOnly(), shared, pageable);
         }
 
         return toItems(page, access);
@@ -396,7 +400,7 @@ public class DocumentServiceImpl implements DocumentService {
         // All-or-nothing, same as the visibility check above: a signature-locked
         // document in the selection refuses the whole move, not just itself.
         for (Document document : documents) {
-            documentAccessService.require(access, document, FolderAccessLevel.edit);
+            documentAccessService.requireOwnerOrManager(access, document);
             signatureLockService.guard(document);
             editGuard.guard(document);
         }
@@ -552,7 +556,19 @@ public class DocumentServiceImpl implements DocumentService {
 
     @Override
     public void deleteDocument(UUID documentId) {
-        Document document = findVisible(documentId, FolderAccessLevel.edit);
+        removeDocument(documentId, true);
+    }
+
+    @Override
+    public void disposeDocument(UUID documentId) {
+        removeDocument(documentId, false);
+    }
+
+    private void removeDocument(UUID documentId, boolean ownerOrManagerOnly) {
+        Document document = ownerOrManagerOnly
+                ? documentAccessService.requireOwnerOrManager(documentAccessService.forCaller(),
+                        findOwnedByCallerTenant(documentId))
+                : findVisible(documentId, FolderAccessLevel.edit);
         signatureLockService.guard(document);
         editGuard.guard(document);
         retentionDeletionGuard.guardDeletion(document);
@@ -594,6 +610,18 @@ public class DocumentServiceImpl implements DocumentService {
     private Document findVisible(UUID documentId, FolderAccessLevel needed) {
         return documentAccessService.require(documentAccessService.forCaller(), findOwnedByCallerTenant(documentId),
                 needed);
+    }
+
+    /** Restricted documents that belong in the Documents page for the caller: shared with them, or shared by them. */
+    private Set<UUID> sharedListing(UUID tenantId, DocumentAccessView access) {
+        UUID me = TenantContext.getUserId();
+        Set<UUID> ids = new HashSet<>(documentRepository.idsOwnedAndSharedOn(tenantId, me));
+        // An admin's view carries no grants (they can open everything), so ask for theirs directly.
+        Set<UUID> granted = access.admin() ? documentAccessService.sharedWithCaller(tenantId, me) : access.granted().keySet();
+        if (!granted.isEmpty()) {
+            ids.addAll(documentRepository.idsNotOwnedBy(tenantId, granted, me));
+        }
+        return nonEmpty(ids);
     }
 
     /** For a NOT IN clause, which must never be empty. */

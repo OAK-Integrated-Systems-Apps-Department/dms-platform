@@ -13,6 +13,7 @@ import org.keycloak.admin.client.resource.UsersResource;
 import org.keycloak.representations.idm.CredentialRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
+import org.keycloak.representations.idm.UserSessionRepresentation;
 import org.keycloak.representations.userprofile.config.UPAttribute;
 import org.keycloak.representations.userprofile.config.UPAttributePermissions;
 import org.keycloak.representations.userprofile.config.UPConfig;
@@ -130,6 +131,50 @@ public class KeycloakUserService {
     }
 
     /**
+     * Ids of the user's current Keycloak sessions (the {@code sid} claim of their access tokens). Session ids are not
+     * secrets. Separate from the logout so the caller can refuse those sessions' still-valid access tokens even if the
+     * logout itself then fails (see {@link com.oak.dms.security.auth.RevokedSessions}).
+     */
+    public List<String> listSessionIds(UUID keycloakId) {
+        try {
+            return realm().users().get(keycloakId.toString()).getUserSessions().stream()
+                    .map(UserSessionRepresentation::getId).toList();
+        } catch (WebApplicationException e) {
+            throw keycloakFailure("list the sessions of " + keycloakId, e);
+        } catch (Exception e) {
+            throw new KeycloakIntegrationException("Failed to list the sessions of " + keycloakId, e);
+        }
+    }
+
+    /** Ends all of the user's online Keycloak sessions, so their refresh tokens stop working. */
+    public void logoutUser(UUID keycloakId) {
+        try {
+            realm().users().get(keycloakId.toString()).logout();
+        } catch (WebApplicationException e) {
+            throw keycloakFailure("end the sessions of " + keycloakId, e);
+        } catch (Exception e) {
+            throw new KeycloakIntegrationException("Failed to end the sessions of " + keycloakId, e);
+        }
+    }
+
+    /**
+     * Revokes the user's offline tokens for one client (Keycloak's "revoke consent" operation). "Remember me" sign-ins
+     * hold an offline refresh token that outlives the SSO session, so ending the online sessions alone is not relied on
+     * to kill it. A 404 means the user holds none, which is the wanted end state.
+     */
+    public void revokeOfflineTokens(UUID keycloakId, String clientId) {
+        try {
+            realm().users().get(keycloakId.toString()).revokeConsent(clientId);
+        } catch (jakarta.ws.rs.NotFoundException e) {
+            // nothing to revoke
+        } catch (WebApplicationException e) {
+            throw keycloakFailure("revoke the offline tokens of " + keycloakId, e);
+        } catch (Exception e) {
+            throw new KeycloakIntegrationException("Failed to revoke the offline tokens of " + keycloakId, e);
+        }
+    }
+
+    /**
      * Writes a user's name - and, when {@code newEmail} isn't null, their email - to their Keycloak
      * account, so sign-in, tokens and Keycloak's own screens show what DMS shows. A changed email
      * starts out unverified. Keycloak refusing it as another account's (409) surfaces as
@@ -241,6 +286,26 @@ public class KeycloakUserService {
         username.setPermissions(permissions);
         profile.update(configuration);
         log.info("Keycloak realm user profile now lets only administrators edit the username attribute");
+    }
+
+    /**
+     * Whether this account could sign in right now, from Keycloak's own state: enabled, no required action pending (a
+     * pending UPDATE_PASSWORD makes the direct-grant login fail), and not temporarily locked by brute-force detection.
+     * Fails closed: if the state cannot be read the account is reported as unable to sign in.
+     */
+    public boolean canSignIn(UUID keycloakId) {
+        try {
+            UserRepresentation user = realm().users().get(keycloakId.toString()).toRepresentation();
+            if (!Boolean.TRUE.equals(user.isEnabled())
+                    || (user.getRequiredActions() != null && !user.getRequiredActions().isEmpty())) {
+                return false;
+            }
+            java.util.Map<String, Object> bruteForce = realm().attackDetection().bruteForceUserStatus(keycloakId.toString());
+            return bruteForce == null || !Boolean.TRUE.equals(bruteForce.get("disabled"));
+        } catch (Exception e) {
+            log.warn("Could not read the sign-in state of Keycloak user {}: {}", keycloakId, e.getMessage());
+            return false;
+        }
     }
 
     public void disableUser(UUID keycloakId) {
@@ -383,6 +448,19 @@ public class KeycloakUserService {
         } catch (Exception e) {
             throw new KeycloakIntegrationException(
                     "Failed to assign platform realm role " + platformRoleName + " to " + keycloakId, e);
+        }
+    }
+
+    /** The counterpart of {@link #assignPlatformRealmRole}: takes a fixed platform realm role off a user, by its literal name. */
+    public void removePlatformRealmRole(UUID keycloakId, String platformRoleName) {
+        try {
+            var role = realm().roles().get(platformRoleName).toRepresentation();
+            realm().users().get(keycloakId.toString()).roles().realmLevel().remove(List.of(role));
+        } catch (WebApplicationException e) {
+            throw keycloakFailure("remove platform realm role " + platformRoleName + " from " + keycloakId, e);
+        } catch (Exception e) {
+            throw new KeycloakIntegrationException(
+                    "Failed to remove platform realm role " + platformRoleName + " from " + keycloakId, e);
         }
     }
 

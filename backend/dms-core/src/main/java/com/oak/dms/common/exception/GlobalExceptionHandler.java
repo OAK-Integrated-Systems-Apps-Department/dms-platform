@@ -81,6 +81,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex,
             HttpServletRequest request) {
         log.warn("Data integrity violation on {}: {}", request.getRequestURI(), ex.getMessage());
+        // SQLSTATE 22001 / 22003 / 22P02: the value itself is unusable (too long, out of range, malformed) - the caller's
+        // input, a 400, not a "conflict with an existing resource" (QA-005/006/007).
+        String sqlState = ex.getMostSpecificCause() instanceof java.sql.SQLException sql ? sql.getSQLState() : null;
+        if (sqlState != null && (sqlState.equals("22001") || sqlState.equals("22003") || sqlState.equals("22P02"))) {
+            return badRequest("A value in the request is too long or not valid for its field.", request);
+        }
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ErrorResponse.of(HttpStatus.CONFLICT.value(), "Conflict",
                         "The request conflicts with an existing resource",
@@ -219,6 +225,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleUnreadableBody(HttpMessageNotReadableException ex,
                                                               HttpServletRequest request) {
+        // Say which field, when Jackson knows (a missing primitive, a wrong type) - "missing or invalid" alone left callers guessing.
+        if (ex.getCause() instanceof com.fasterxml.jackson.databind.exc.MismatchedInputException mismatch
+                && !mismatch.getPath().isEmpty()) {
+            String field = mismatch.getPath().stream().map(r -> r.getFieldName() != null ? r.getFieldName() : "[" + r.getIndex() + "]")
+                    .collect(java.util.stream.Collectors.joining("."));
+            return badRequest("The request body is invalid: check the field '" + field + "'.", request);
+        }
         return badRequest("The request body is missing or isn't valid.", request);
     }
 
@@ -260,6 +273,31 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ErrorResponse.of(HttpStatus.BAD_REQUEST.value(), "Bad Request", message,
                         request.getRequestURI()));
+    }
+
+    /**
+     * A required request header is absent. The client's mistake, not ours: 400 - or 401 for the guest-portal token, whose
+     * absence means "not signed in" (QA-011; these used to fall through to the 500 handler).
+     */
+    @ExceptionHandler(org.springframework.web.bind.MissingRequestHeaderException.class)
+    public ResponseEntity<ErrorResponse> handleMissingHeader(org.springframework.web.bind.MissingRequestHeaderException ex,
+            HttpServletRequest request) {
+        boolean credential = "X-Guest-Token".equalsIgnoreCase(ex.getHeaderName());
+        HttpStatus status = credential ? HttpStatus.UNAUTHORIZED : HttpStatus.BAD_REQUEST;
+        String message = credential ? "Authentication is required" : "Required header '" + ex.getHeaderName() + "' is missing";
+        return ResponseEntity.status(status)
+                .body(ErrorResponse.of(status.value(), status.getReasonPhrase(), message, request.getRequestURI()));
+    }
+
+    /** A multipart request without a required part, or one that is not valid multipart at all: 400, not 500 (QA-011/QA-003/QA-013). */
+    @ExceptionHandler({org.springframework.web.multipart.support.MissingServletRequestPartException.class,
+            org.springframework.web.multipart.MultipartException.class})
+    public ResponseEntity<ErrorResponse> handleBadMultipart(Exception ex, HttpServletRequest request) {
+        String message = ex instanceof org.springframework.web.multipart.support.MissingServletRequestPartException part
+                ? "Required part '" + part.getRequestPartName() + "' is missing"
+                : "The request is not valid multipart form data";
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ErrorResponse.of(HttpStatus.BAD_REQUEST.value(), "Bad Request", message, request.getRequestURI()));
     }
 
     @ExceptionHandler(Exception.class)

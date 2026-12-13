@@ -24,6 +24,8 @@ interface BackendPermissionResponse {
   moduleCode: string
   moduleName: string | null
   deprecated: boolean
+  /** enforced | deprecated | redundant | reserved - whether granting the code has any effect (QA-019). Absent on older backends. */
+  enforcement?: "enforced" | "deprecated" | "redundant" | "reserved"
   createdAt: string
   updatedAt: string | null
 }
@@ -64,6 +66,7 @@ function fromBackendPermission(p: BackendPermissionResponse): PermissionRecord {
     moduleCode: p.moduleCode,
     moduleName: p.moduleName || humanizeCode(p.moduleCode),
     deprecated: p.deprecated,
+    enforcement: p.enforcement ?? "enforced",
   }
 }
 

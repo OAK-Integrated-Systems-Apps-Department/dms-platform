@@ -47,7 +47,7 @@ describe("preset permission codes", () => {
         else if (/\.(ts|tsx)$/.test(name) && !/phase2-catalogs\.test\.ts$/.test(name)) {
           const text = readFileSync(path, "utf8")
           if (text.includes("DSR_MANAGE_PRESETS_SHARE") || text.includes("manage-saved-search-presets.share")) {
-            hits.push(path.slice(root.length + 1))
+            hits.push(path.slice(root.length + 1).replaceAll("\\", "/")) // same on Windows and Linux
           }
         }
       }

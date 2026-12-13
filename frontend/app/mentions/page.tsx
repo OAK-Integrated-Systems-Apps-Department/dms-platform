@@ -7,6 +7,7 @@ import { AtSign, Lock } from "lucide-react"
 
 import { AdminBreadcrumb } from "@/components/admin/admin-breadcrumb"
 import { MentionText } from "@/components/comments/mention-text"
+import { TenantOnlyGate } from "@/components/auth/tenant-only-gate"
 import { DashboardShell } from "@/components/layout/dashboard-shell"
 import { LoadingState } from "@/components/ui/loading-state"
 import { TablePagination } from "@/components/ui/table-pagination"
@@ -21,7 +22,7 @@ const PAGE_SIZE = 20
  * view documents still reads every comment they were tagged in here; the
  * document link appears only for those who can open it (decision 10).
  */
-export default function MentionsPage() {
+function MentionsContent() {
   usePageTitle("Mentions")
   const [page, setPage] = useState(1)
   const { data, isPending, isError, error } = useMyMentions(page, PAGE_SIZE)
@@ -82,5 +83,13 @@ export default function MentionsPage() {
         </>
       )}
     </DashboardShell>
+  )
+}
+
+export default function MentionsPage() {
+  return (
+    <TenantOnlyGate>
+      <MentionsContent />
+    </TenantOnlyGate>
   )
 }

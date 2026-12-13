@@ -48,7 +48,7 @@ class FolderAccessServiceTest {
     private final AuthorizationService authz = mock(AuthorizationService.class);
     private final AuditService audit = mock(AuditService.class);
     private final FolderAccessService service =
-            new FolderAccessService(folders, entries, new AccessPrincipals(userRoles, users, roles), authz, audit,
+            new FolderAccessService(folders, entries, new AccessPrincipals(userRoles, users, roles, mock(com.oak.dms.department.repository.DepartmentRepository.class)), authz, audit,
                     new AccessCache(mock(org.springframework.jdbc.core.JdbcTemplate.class), java.time.Duration.ZERO, 10),
                     mock(org.springframework.context.ApplicationEventPublisher.class));
 

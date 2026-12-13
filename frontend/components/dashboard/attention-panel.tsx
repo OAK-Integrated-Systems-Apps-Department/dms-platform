@@ -7,7 +7,6 @@ import {
   ArrowUpRight,
   ShieldAlert,
   ShieldCheck,
-  ClipboardCheck,
 } from "lucide-react"
 
 import { NUMBER, share } from "@/components/dashboard/charts"
@@ -90,13 +89,6 @@ export function AttentionPanel({
             />
           )}
           {security && <UploadSafety data={data} />}
-          <Item
-            icon={ClipboardCheck}
-            tone="gold"
-            title="Approvals"
-            badge="Coming soon"
-            text="Approval workflows aren't set up yet. Documents waiting for your sign-off will appear here."
-          />
         </ul>
       )}
     </DashCard>

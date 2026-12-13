@@ -165,3 +165,35 @@ describe("login - what did not change", () => {
     expect(mocks.push.mock.invocationCallOrder[0]).toBeLessThan(mocks.refresh.mock.invocationCallOrder[0])
   })
 })
+
+describe("login - Remember me", () => {
+  function loginBody() {
+    const call = mocks.apiFetch.mock.calls.find(([url]) => String(url).endsWith("/api/v1/auth/login"))!
+    return JSON.parse(call[1].body as string)
+  }
+
+  it("sends rememberMe false unless the box is ticked", async () => {
+    renderLogin()
+    await signIn()
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(1))
+    expect(loginBody().rememberMe).toBe(false)
+  })
+
+  it("sends rememberMe true when the box is ticked", async () => {
+    renderLogin()
+    fireEvent.click(screen.getByLabelText(/remember me/i))
+    await signIn()
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(1))
+    expect(loginBody().rememberMe).toBe(true)
+  })
+
+  it("keeps the ticked state through the one-time-code step", async () => {
+    mocks.apiFetchJson.mockResolvedValue({ mfaRequired: true })
+    const { container } = renderLogin()
+    fireEvent.click(screen.getByLabelText(/remember me/i))
+    await signIn()
+    await enterOtp(container)
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledTimes(1))
+    expect(loginBody().rememberMe).toBe(true)
+  })
+})

@@ -94,6 +94,30 @@ public class RabbitMqConfig {
         return BindingBuilder.bind(ocrEventsQueue).to(dmsEventsExchange).with(ROUTING_KEY_OCR_FAILED);
     }
 
+    /**
+     * Where outbox events that no service consumes yet end up (QA / OBS-3). The outbox relay publishes with the
+     * mandatory flag, so an event with no bound queue came back as an unroutable return and was retried until its
+     * 24-hour window ran out - every {@code user.created} did exactly that. This queue binds the user events
+     * ({@code user.#}) so they are accepted; it is deliberately bounded (24 h TTL, 10 000 messages, oldest dropped)
+     * because nothing reads it until an integration is attached, and an unread queue must not grow without limit.
+     */
+    public static final String QUEUE_USER_EVENTS = "dms-core.q.user-events";
+    public static final String ROUTING_KEY_USER_EVENTS = "user.#";
+
+    @Bean
+    public Queue userEventsQueue() {
+        return QueueBuilder.durable(QUEUE_USER_EVENTS)
+                .withArgument("x-message-ttl", 24L * 60 * 60 * 1000)
+                .withArgument("x-max-length", 10_000)
+                .withArgument("x-overflow", "drop-head")
+                .build();
+    }
+
+    @Bean
+    public Binding userEventsBinding(Queue userEventsQueue, TopicExchange dmsEventsExchange) {
+        return BindingBuilder.bind(userEventsQueue).to(dmsEventsExchange).with(ROUTING_KEY_USER_EVENTS);
+    }
+
     @Bean
     public Jackson2JsonMessageConverter jackson2JsonMessageConverter() {
         return new Jackson2JsonMessageConverter();

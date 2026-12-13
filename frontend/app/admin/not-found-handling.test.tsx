@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ userId: "u1", id: "x1" }),
+  useRouter: () => ({ replace: () => {} }),
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND")
   },
@@ -61,7 +62,7 @@ vi.mock("@/components/users/access-summary", () => ({ UserAccessSummary: Content
 vi.mock("@/components/quarantine/quarantine-action-dialog", () => ({ QuarantineActionDialog: () => null }))
 
 const USER = { id: "u1", name: "Pat Example" }
-const DENIED = "You don't have permission to view this page."
+const DENIED = "Access Denied"
 const PLACEHOLDER = "Nothing to show right now."
 
 type Page = {

@@ -368,6 +368,8 @@ services:
         required: false
     environment:
       SPRING_PROFILES_ACTIVE: docker
+      # QA-008: no anonymous API description / Swagger UI in production.
+      SPRINGDOC_ENABLED: "false"
       DB_URL: jdbc:postgresql://${DB_HOST:-postgres}:${DB_PORT:-5432}/${DMS_CORE_DB_NAME:-dms_core_db}?sslmode=${DB_SSLMODE:-prefer}
       DB_USERNAME: ${DMS_CORE_DB_USER:-dms_core_user}
       DB_PASSWORD: ${DMS_CORE_DB_PASSWORD}

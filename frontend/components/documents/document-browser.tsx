@@ -45,6 +45,12 @@ import {
   ItemMenu,
 } from "@/components/documents/browser-items"
 import {
+  bulkResult,
+  offersBulkAction,
+  planBulk,
+  skippedNotice,
+} from "@/lib/documents/bulk-selection"
+import {
   countLabel,
   DropHint,
   useBrowserDragDrop,
@@ -77,6 +83,8 @@ import { SearchInput } from "@/components/ui/search-input"
 import { TablePagination } from "@/components/ui/table-pagination"
 import { friendlyMessage } from "@/lib/api-error"
 import { PermissionCodes } from "@/lib/auth/permission-codes"
+import { ScanDialog } from "@/components/scanning/scan-dialog"
+import { useCurrentUser } from "@/lib/auth/use-current-user"
 import { usePermissions } from "@/lib/auth/use-permissions"
 import { saveDownloadedFile } from "@/lib/download-file"
 import { usePins } from "@/lib/pins/use-pins"
@@ -134,20 +142,35 @@ type Dialog =
   | { kind: "rename"; folder: FolderNode; key: number }
   | { kind: "move-folder"; folder: FolderNode; key: number }
   | { kind: "delete-folder"; folder: FolderNode }
-  | { kind: "move-documents"; ids: string[]; key: number }
+  | {
+      kind: "move-documents"
+      ids: string[]
+      key: number
+      notice?: string | null
+      /** Selected but left out when the dialog opened (no permission/access) - kept for the result message. */
+      skipped?: number
+    }
   | { kind: "access"; target: AccessTarget; key: number }
   | { kind: "share"; target: ShareTarget; key: number }
-  | { kind: "delete-documents"; rows: DocumentListItemDto[] }
+  | {
+      kind: "delete-documents"
+      rows: DocumentListItemDto[]
+      notice?: string | null
+      skipped?: number
+    }
   | {
       kind: "move-selection"
       documents: DocumentListItemDto[]
       folders: FolderNode[]
       key: number
+      notice?: string | null
     }
   | {
       kind: "delete-selection"
       rows: DocumentListItemDto[]
       folders: FolderNode[]
+      notice?: string | null
+      skipped?: number
     }
   | { kind: "versions"; row: DocumentListItemDto; key: number }
   | { kind: "submit-for-approval"; row: DocumentListItemDto; key: number }
@@ -174,7 +197,16 @@ type Dialog =
  * on, keeping their folder structure), and documents and folders dragged
  * onto a folder - or onto a folder in the path - move there, with Undo.
  */
-export function DocumentBrowser() {
+export function DocumentBrowser({
+  scope = "open",
+}: {
+  /**
+   * "open" (Documents): documents open to everyone who can reach their folder - a fresh upload is private to its
+   * uploader until shared, so it is not listed here. "mine" (My Documents): every document the caller owns, private
+   * or not, across all folders.
+   */
+  scope?: "open" | "mine"
+} = {}) {
   // The open folder lives in the URL (?folder=…), so Back, refresh and
   // shared links work. Each folder gets a fresh view (search, page, selection).
   const params = useSearchParams()
@@ -192,7 +224,8 @@ export function DocumentBrowser() {
       : undefined
   return (
     <FolderView
-      key={`${folderId ?? "root"}|${relatedTo ?? ""}|${relationshipType ?? ""}|${direction ?? ""}`}
+      scope={scope}
+      key={`${scope}|${folderId ?? "root"}|${relatedTo ?? ""}|${relationshipType ?? ""}|${direction ?? ""}`}
       folderId={folderId}
       related={
         relatedTo
@@ -216,10 +249,14 @@ interface RelatedFilter {
 function FolderView({
   folderId,
   related,
+  scope,
 }: {
   folderId: string | null
   related: RelatedFilter | null
+  scope: "open" | "mine"
 }) {
+  const mine = scope === "mine"
+  const me = useCurrentUser().data?.userId
   const router = useRouter()
   const pathname = usePathname()
   const queryClient = useQueryClient()
@@ -228,7 +265,7 @@ function FolderView({
   const bookmarks = useBookmarkToggle()
   const markInactive = useChangeStatus()
   const can = {
-    createFolder: hasPermission(PermissionCodes.DSC_FOLDERS_CREATE),
+    createFolder: !mine && hasPermission(PermissionCodes.DSC_FOLDERS_CREATE),
     renameMove: hasPermission(PermissionCodes.DSC_FOLDERS_RENAME_MOVE),
     deleteFolder: hasPermission(PermissionCodes.DSC_FOLDERS_DELETE),
     deleteDocuments: hasPermission(PermissionCodes.DOCM_DOCUMENTS_DELETE),
@@ -299,17 +336,30 @@ function FolderView({
   } | null>(null)
   const [preview, setPreview] = useState<DocumentListItemDto | null>(null)
   const [templatesOpen, setTemplatesOpen] = useState(false)
+  const [scanOpen, setScanOpen] = useState(false)
   const folderInputRef = useRef<HTMLInputElement | null>(null)
 
-  const current = folderId ? folders.byId.get(folderId) : undefined
+  const current = !mine && folderId ? folders.byId.get(folderId) : undefined
   // The top level is open to everyone; inside a folder, the caller's own level applies.
   const canEditHere = hasAccess(current?.myAccess, "edit")
   const documents = useQuery({
-    queryKey: ["documents", "browse", current?.folderId, query, page, related],
+    queryKey: [
+      "documents",
+      "browse",
+      scope,
+      mine ? me : null,
+      current?.folderId,
+      query,
+      page,
+      related,
+    ],
+    enabled: !mine || Boolean(me),
     queryFn: () =>
       fetchDocuments({
-        folderId: related ? null : (current?.folderId ?? null),
-        all: related !== null,
+        folderId: mine || related ? null : (current?.folderId ?? null),
+        all: mine || related !== null,
+        // My Documents: everything I own, wherever it is filed. Documents: only what is open to the organisation.
+        ...(mine ? { ownerId: me } : { openOnly: true }),
         q: query,
         page: page - 1,
         size: PAGE_SIZE,
@@ -397,15 +447,21 @@ function FolderView({
     }
   }
 
+  // Removing or filing away a document is its owner's call (or its folder's managers'): edit alone on a shared
+  // document is not enough - the server refuses it, so the menu does not offer it.
+  const ownsOrManages = (row: DocumentListItemDto) =>
+    hasAccess(row.myAccess, "manage") ||
+    (hasAccess(row.myAccess, "edit") && Boolean(me) && row.ownerUserId === me)
+
   const canMoveDocument = (row: DocumentListItemDto) =>
-    can.moveDocuments && hasAccess(row.myAccess, "edit")
+    can.moveDocuments && ownsOrManages(row)
   const canMoveFolder = (folder: FolderNode) =>
     can.renameMove && hasAccess(folder.myAccess, "manage")
 
   const dnd = useBrowserDragDrop({
     here: current ?? null,
     canUploadTo: (target) =>
-      can.upload && !missing && hasAccess(target?.myAccess, "edit"),
+      mine && can.upload && !missing && hasAccess(target?.myAccess, "edit"),
     canMoveInto: (items, target) => {
       const targetId = target?.folderId ?? null
       if (!hasAccess(target?.myAccess, "edit")) return false
@@ -654,7 +710,7 @@ function FolderView({
       icon: Link2,
       onSelect: () => router.push(`/documents/${row.documentId}#relationships`),
     })
-    if (can.moveDocuments && hasAccess(row.myAccess, "edit"))
+    if (can.moveDocuments && ownsOrManages(row))
       actions.push({
         label: "Move to",
         icon: FolderInput,
@@ -724,7 +780,7 @@ function FolderView({
         onSelect: () =>
           startZipDownload({ documentIds: [row.documentId] }, row.title),
       })
-    if (can.share)
+    if (can.share && hasAccess(row.myAccess, "manage"))
       actions.push({
         label: "Share",
         icon: Share2,
@@ -735,7 +791,7 @@ function FolderView({
             key: Date.now(),
           }),
       })
-    if (can.seeAccess)
+    if (can.seeAccess && hasAccess(row.myAccess, "manage"))
       actions.push({
         label: "Manage access",
         icon: ShieldCheck,
@@ -746,7 +802,7 @@ function FolderView({
             key: Date.now(),
           }),
       })
-    if (can.deleteDocuments && hasAccess(row.myAccess, "edit"))
+    if (can.deleteDocuments && ownsOrManages(row))
       actions.push({
         label: "Delete",
         icon: Trash2,
@@ -767,7 +823,7 @@ function FolderView({
   ) {
     trail.unshift(node)
   }
-  const children = current ? current.children : folders.roots
+  const children = mine ? [] : current ? current.children : folders.roots
   const folderQuery = query.trim().toLowerCase()
   const shownFolders = folderQuery
     ? children.filter((c) => c.name.toLowerCase().includes(folderQuery))
@@ -780,14 +836,20 @@ function FolderView({
   const hasFolders = selectedFolders.length > 0
   const selectionCount = checked.size + selectedFolders.length
   // What each bulk action may actually touch when folders are part of the selection.
-  const movableDocuments = selectedDocuments.filter(canMoveDocument)
-  const movableFolders = selectedFolders.filter(canMoveFolder)
-  const deletableDocuments = can.deleteDocuments
-    ? selectedDocuments.filter((r) => hasAccess(r.myAccess, "edit"))
-    : []
-  const deletableFolders = can.deleteFolder
-    ? selectedFolders.filter((f) => hasAccess(f.myAccess, "manage"))
-    : []
+  // What each bulk action may touch: permission AND access to that very item, decided in one place (see
+  // lib/documents/bulk-selection.ts) so the button, the confirmation and the action cannot disagree.
+  const canDeleteDocument = (row: DocumentListItemDto) =>
+    can.deleteDocuments && ownsOrManages(row)
+  const canDeleteFolderNow = (folder: FolderNode) =>
+    can.deleteFolder && hasAccess(folder.myAccess, "manage")
+  const movePlanDocuments = planBulk(selectedDocuments, canMoveDocument)
+  const movePlanFolders = planBulk(selectedFolders, canMoveFolder)
+  const deletePlanDocuments = planBulk(selectedDocuments, canDeleteDocument)
+  const deletePlanFolders = planBulk(selectedFolders, canDeleteFolderNow)
+  const movableDocuments = movePlanDocuments.eligible
+  const movableFolders = movePlanFolders.eligible
+  const deletableDocuments = deletePlanDocuments.eligible
+  const deletableFolders = deletePlanFolders.eligible
   // A link to a folder that was deleted (or never existed).
   const missing = folderId !== null && !folders.isPending && !current
   const loadingDocuments = !missing && documents.isPending
@@ -870,7 +932,7 @@ function FolderView({
             aria-hidden="true"
             className="mx-1.5 hidden h-5 w-px bg-border sm:block"
           />
-          {can.createFolder && canEditHere && !missing && (
+          {mine && can.createFolder && canEditHere && !missing && (
             <Button
               variant="ghost"
               size="sm"
@@ -880,7 +942,7 @@ function FolderView({
               New folder
             </Button>
           )}
-          {can.upload && canEditHere && !missing && (
+          {mine && can.upload && canEditHere && !missing && (
             <Button
               variant="ghost"
               size="sm"
@@ -890,7 +952,14 @@ function FolderView({
               Upload
             </Button>
           )}
-          {can.upload && canEditHere && !missing && (
+          {/* Scanning files into a folder through an office gateway; needs an open folder to file into. */}
+          {mine && can.upload && (
+            <Button variant="ghost" size="sm" onClick={() => setScanOpen(true)}>
+              <ScanLine />
+              Scan
+            </Button>
+          )}
+          {mine && can.upload && canEditHere && !missing && (
             <Button
               variant="ghost"
               size="sm"
@@ -916,7 +985,7 @@ function FolderView({
               else toast.error("That folder has no files to upload.")
             }}
           />
-          {!missing && (
+          {mine && !missing && (
             <Button
               variant="ghost"
               size="sm"
@@ -994,8 +1063,8 @@ function FolderView({
         >
           <span className="font-semibold">{selectionCount} selected</span>
           {(hasFolders
-            ? movableDocuments.length + movableFolders.length > 0
-            : can.moveDocuments && canEditHere) && (
+            ? offersBulkAction(movePlanDocuments, movePlanFolders)
+            : canEditHere && offersBulkAction(movePlanDocuments)) && (
             <Button
               variant="outline"
               size="sm"
@@ -1007,11 +1076,19 @@ function FolderView({
                         documents: movableDocuments,
                         folders: movableFolders,
                         key: ++selectionDialogs,
+                        notice: skippedNotice(
+                          "move",
+                          movePlanDocuments,
+                          movePlanFolders
+                        ),
                       }
                     : {
                         kind: "move-documents",
-                        ids: [...checked],
+                        // Only what this person may move, as in the item menu (permission AND own/manage access).
+                        ids: movableDocuments.map((r) => r.documentId),
                         key: ++selectionDialogs,
+                        notice: skippedNotice("move", movePlanDocuments),
+                        skipped: movePlanDocuments.skipped.length,
                       }
                 )
               }
@@ -1044,9 +1121,10 @@ function FolderView({
               Download
             </Button>
           )}
-          {(hasFolders
-            ? deletableDocuments.length + deletableFolders.length > 0
-            : can.deleteDocuments) && (
+          {offersBulkAction(
+            deletePlanDocuments,
+            hasFolders ? deletePlanFolders : undefined
+          ) && (
             <Button
               variant="outline"
               size="sm"
@@ -1057,8 +1135,21 @@ function FolderView({
                         kind: "delete-selection",
                         rows: deletableDocuments,
                         folders: deletableFolders,
+                        notice: skippedNotice(
+                          "delete",
+                          deletePlanDocuments,
+                          deletePlanFolders
+                        ),
+                        skipped:
+                          deletePlanDocuments.skipped.length +
+                          deletePlanFolders.skipped.length,
                       }
-                    : { kind: "delete-documents", rows: selectedDocuments }
+                    : {
+                        kind: "delete-documents",
+                        rows: deletableDocuments,
+                        notice: skippedNotice("delete", deletePlanDocuments),
+                        skipped: deletePlanDocuments.skipped.length,
+                      }
                 )
               }
             >
@@ -1274,27 +1365,42 @@ function FolderView({
         <MoveDialog
           key={dialog.key}
           title={`Move ${dialog.ids.length} ${dialog.ids.length === 1 ? "document" : "documents"}`}
-          description="Choose the folder to file them in."
+          description={`${dialog.notice ? `${dialog.notice} ` : ""}Choose the folder to file them in.`}
           noneLabel="No folder (top level)"
           initial={current?.folderId ?? ""}
           onClose={() => setDialog(null)}
-          onMove={(target) =>
-            attempt(
+          onMove={async (target) => {
+            // Permission or access may have changed since the dialog opened: ask again now, move only what still qualifies.
+            const still = planBulk(dialog.ids, (id) => {
+              const row = rows.find((r) => r.documentId === id)
+              return row !== undefined && canMoveDocument(row)
+            })
+            if (still.eligible.length === 0)
+              return "You no longer have permission to move the selected documents."
+            return attempt(
               async () => {
-                await moveDocuments(dialog.ids, target || null)
+                await moveDocuments(still.eligible, target || null)
                 setChecked(new Set())
               },
-              "Documents moved.",
+              dialog.ids.length > 1 || dialog.notice
+                ? bulkResult(
+                    "moved",
+                    still.eligible.length,
+                    still.skipped.length + (dialog.skipped ?? 0),
+                    0,
+                    "document"
+                  )
+                : "Documents moved.",
               "Could not move the documents."
             )
-          }
+          }}
         />
       )}
       {dialog?.kind === "move-selection" && (
         <MoveDialog
           key={dialog.key}
           title={`Move ${countLabel({ documents: dialog.documents, folders: dialog.folders })}`}
-          description="Choose where they go. A folder takes everything in it along."
+          description={`${dialog.notice ? `${dialog.notice} ` : ""}Choose where they go. A folder takes everything in it along.`}
           noneLabel="Top level"
           initial={current?.folderId ?? ""}
           exclude={new Set(dialog.folders.flatMap((f) => [...subtreeIds(f)]))}
@@ -1317,27 +1423,43 @@ function FolderView({
             ? `Delete ${countLabel({ documents: dialog.rows, folders: dialog.folders })}?`
             : ""
         }
-        description="Documents move to the recycle bin, where they can be restored. A folder can only be deleted when it is empty - one that still holds something is left as it is."
+        description={`${dialog?.kind === "delete-selection" && dialog.notice ? `${dialog.notice} ` : ""}Documents move to the recycle bin, where they can be restored. A folder can only be deleted when it is empty - one that still holds something is left as it is.`}
         confirmLabel="Delete"
         pendingLabel="Deleting…"
         onConfirm={async () => {
           if (dialog?.kind !== "delete-selection") return null
+          // Permission or access may have changed since the dialog opened: ask again now, delete only what still qualifies.
+          const docsNow = planBulk(dialog.rows, (r) =>
+            canDeleteDocument(
+              rows.find((x) => x.documentId === r.documentId) ?? r
+            )
+          )
+          const foldersNow = planBulk(dialog.folders, canDeleteFolderNow)
+          const dropped =
+            docsNow.skipped.length +
+            foldersNow.skipped.length +
+            (dialog.skipped ?? 0)
+          if (docsNow.eligible.length + foldersNow.eligible.length === 0)
+            return "You no longer have permission to delete the selected items."
           let deleted = 0
-          for (const row of dialog.rows) {
+          let failures = 0
+          for (const row of docsNow.eligible) {
             try {
               await deleteDocument(row.documentId)
               deleted++
             } catch (error) {
+              failures++
               toast.error(
                 `${row.title}: ${friendlyMessage(error, "could not be deleted")}`
               )
             }
           }
-          for (const folder of dialog.folders) {
+          for (const folder of foldersNow.eligible) {
             try {
               await deleteFolder(folder.folderId)
               deleted++
             } catch (error) {
+              failures++
               toast.error(
                 `"${folder.name}": ${friendlyMessage(error, "could not be deleted.")}`
               )
@@ -1345,7 +1467,9 @@ function FolderView({
           }
           if (deleted > 0) {
             toast.success(
-              `Deleted ${deleted} ${deleted === 1 ? "item" : "items"}.`
+              dropped > 0 || failures > 0
+                ? bulkResult("deleted", deleted, dropped, failures)
+                : `Deleted ${deleted} ${deleted === 1 ? "item" : "items"}.`
             )
             clearSelection()
             refresh()
@@ -1403,16 +1527,30 @@ function FolderView({
             : ""
         }
         description={
-          dialog?.kind === "delete-documents" && dialog.rows.length > 1
-            ? "They move to the recycle bin, where they can be restored until they're deleted for good."
+          dialog?.kind === "delete-documents"
+            ? // The skipped-items notice belongs to a bulk selection even when only ONE document is eligible: without it,
+              // "Delete "X"?" hides that other selected documents are being left alone (F-7).
+              `${dialog.notice ? `${dialog.notice} ` : ""}${
+                dialog.rows.length > 1
+                  ? "They move to the recycle bin, where they can be restored until they're deleted for good."
+                  : "It moves to the recycle bin, where it can be restored until it's deleted for good."
+              }`
             : "It moves to the recycle bin, where it can be restored until it's deleted for good."
         }
         confirmLabel="Delete"
         pendingLabel="Deleting…"
         onConfirm={async () => {
           if (dialog?.kind !== "delete-documents") return null
+          // Permission or access may have changed since the dialog opened: ask again now, delete only what still qualifies.
+          const now = planBulk(dialog.rows, (r) =>
+            canDeleteDocument(
+              rows.find((x) => x.documentId === r.documentId) ?? r
+            )
+          )
+          if (now.eligible.length === 0)
+            return "You no longer have permission to delete the selected documents."
           const failed: string[] = []
-          for (const row of dialog.rows) {
+          for (const row of now.eligible) {
             try {
               await deleteDocument(row.documentId)
             } catch (error) {
@@ -1421,10 +1559,18 @@ function FolderView({
               )
             }
           }
-          const deleted = dialog.rows.length - failed.length
+          const deleted = now.eligible.length - failed.length
           if (deleted > 0) {
             toast.success(
-              `Deleted ${deleted} ${deleted === 1 ? "document" : "documents"}.`
+              now.skipped.length + (dialog.skipped ?? 0) > 0
+                ? bulkResult(
+                    "deleted",
+                    deleted,
+                    now.skipped.length + (dialog.skipped ?? 0),
+                    failed.length,
+                    "document"
+                  )
+                : `Deleted ${deleted} ${deleted === 1 ? "document" : "documents"}.`
             )
             setChecked(new Set())
             refresh()
@@ -1516,6 +1662,20 @@ function FolderView({
         canCreate={can.upload && canEditHere}
         onCreated={refresh}
       />
+
+      {scanOpen && (
+        <ScanDialog
+          destinations={folders.flat
+            .filter((f) => hasAccess(f.myAccess, "edit"))
+            .map((f) => ({ folderId: f.folderId, path: f.path }))}
+          onOpenChange={(open) => {
+            if (!open) {
+              setScanOpen(false)
+              refresh()
+            }
+          }}
+        />
+      )}
 
       <CenteredLoader
         active={checkingDuplicates}

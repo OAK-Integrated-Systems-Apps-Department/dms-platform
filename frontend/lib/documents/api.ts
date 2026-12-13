@@ -223,6 +223,8 @@ export async function fetchDocuments(params: {
   /** Find by owner: documents owned by this user and/or department (access filtering still applies). */
   ownerId?: string
   ownerDepartmentId?: string
+  /** Only documents open to everyone who can reach their folder - leaves out private ones (the Documents page). */
+  openOnly?: boolean
   /** "archive" lists the inactive and archived documents instead (needs crm.view-archive). */
   view?: "active" | "archive"
   page: number
@@ -244,6 +246,7 @@ export async function fetchDocuments(params: {
   if (params.direction) search.set("direction", params.direction)
   if (params.ownerId) search.set("ownerId", params.ownerId)
   if (params.ownerDepartmentId) search.set("ownerDepartmentId", params.ownerDepartmentId)
+  if (params.openOnly) search.set("openOnly", "true")
   if (params.view === "archive") search.set("view", "archive")
   return apiFetchJson(
     `${API_BASE_URL}/api/v1/documents?${search.toString()}`,

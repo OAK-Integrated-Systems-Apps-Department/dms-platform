@@ -19,6 +19,7 @@ from .consumer import OcrRequestedConsumer, ScanCompletedConsumer
 from .db import make_session_factory
 from .logging_config import configure_logging
 from .reaper import Reaper
+from .supervisor import supervise
 from .worker_pool import OcrProcessPool
 
 logger = logging.getLogger(__name__)
@@ -102,7 +103,6 @@ def create_application() -> FastAPI:
         routing_key=ROUTING_KEY_OCR_REQUESTED_BULK,
         prefetch_count=1,
     )
-    consumer_state = {"scan_connected": False, "ocr_requested_connected": False}
     # Own session_factory, not the lightweight one above -- kept separate
     # so the reaper's own connection pool usage is visible/attributable on
     # its own (it runs continuously for the process's whole lifetime, not
@@ -116,34 +116,23 @@ def create_application() -> FastAPI:
         # internal endpoint (see content_client.py), because every object is
         # encrypted at rest and only dms-core holds the keys. There is nothing
         # left to create here, and nothing to be transiently unavailable.
-        try:
-            await scan_consumer.start()
-            consumer_state["scan_connected"] = True
-        except Exception:
-            # A FastAPI process that can serve /ocr/zone, /ocr/rubber-band
-            # and the dev-trigger endpoint is still useful even if RabbitMQ
-            # is briefly unavailable at boot -- /readyz reflects the outage
-            # instead of the whole process refusing to start.
-            logger.exception("Failed to start ScanCompletedConsumer; API endpoints remain available")
-
-        try:
-            await ocr_requested_consumer.start()
-            consumer_state["ocr_requested_connected"] = True
-        except Exception:
-            logger.exception("Failed to start OcrRequestedConsumer; API endpoints remain available")
-
-        try:
-            await bulk_ocr_consumer.start()
-        except Exception:
-            # Deliberately NOT part of consumer_state/readyz: bulk import OCR
-            # is background work nobody is waiting on, so its queue being
-            # unavailable must not take the whole service out of rotation and
-            # stop interactive scans being processed.
-            logger.exception("Failed to start the bulk-import OCR consumer; interactive OCR is unaffected")
+        # Each consumer is attached by a supervisor task that retries with back-off until RabbitMQ is reachable and
+        # rebuilds the connection if it is lost for good (OBS-4). A broker that is down at boot (or restarted later) no
+        # longer leaves the worker permanently disconnected; /readyz reads the live state below.
+        stop_event = asyncio.Event()
+        supervisors = [
+            asyncio.create_task(supervise(scan_consumer, stop_event=stop_event), name="supervise-scan"),
+            asyncio.create_task(supervise(ocr_requested_consumer, stop_event=stop_event), name="supervise-ocr"),
+            # Deliberately NOT part of readiness: bulk import OCR is background work nobody is waiting on, so its
+            # queue being unavailable must not take the service out of rotation or stop interactive scans.
+            asyncio.create_task(supervise(bulk_ocr_consumer, stop_event=stop_event), name="supervise-bulk-ocr"),
+        ]
 
         await reaper.start()
         yield
         await reaper.stop()
+        stop_event.set()
+        await asyncio.gather(*supervisors, return_exceptions=True)
         await bulk_ocr_consumer.stop()
         await ocr_requested_consumer.stop()
         await scan_consumer.stop()
@@ -151,7 +140,7 @@ def create_application() -> FastAPI:
 
     app = create_app(
         pool, session_factory,
-        lambda: consumer_state["scan_connected"] and consumer_state["ocr_requested_connected"],
+        lambda: scan_consumer.is_connected and ocr_requested_consumer.is_connected,
         settings,
     )
     app.router.lifespan_context = lifespan

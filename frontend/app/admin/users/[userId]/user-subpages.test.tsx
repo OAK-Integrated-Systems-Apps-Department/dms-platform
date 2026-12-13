@@ -13,10 +13,12 @@ const mocks = vi.hoisted(() => ({
   refetch: vi.fn(),
   revokeSession: vi.fn(),
   revokeAllSessions: vi.fn(),
+  replace: vi.fn(),
 }))
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ userId: "u1" }),
+  useRouter: () => ({ replace: mocks.replace }),
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND")
   },
@@ -76,10 +78,27 @@ describe.each(PAGES)("user $name page - permission gate", (page) => {
 
     await renderPage(page)
 
-    expect(screen.getByText("You don't have permission to view this page.")).toBeInTheDocument()
-    expect(screen.getByTestId("shell")).toContainElement(screen.getByText("You don't have permission to view this page."))
+    expect(screen.getByText("Access Denied")).toBeInTheDocument()
+    expect(screen.getByTestId("shell")).toContainElement(screen.getByText("Access Denied"))
     expect(screen.queryByTestId("protected-content")).not.toBeInTheDocument()
     expect(screen.queryByText("Pat Example", { exact: false })).not.toBeInTheDocument()
+  })
+
+  it("shows the 403 page in place and does not redirect them anywhere", async () => {
+    mocks.currentUser = loaded([])
+
+    await renderPage(page)
+
+    expect(screen.getByRole("heading", { name: "Access Denied" })).toBeInTheDocument()
+    expect(mocks.replace).not.toHaveBeenCalled()
+  })
+
+  it("does not redirect someone who is allowed in", async () => {
+    mocks.currentUser = loaded([USER_VIEW_PERMISSIONS[0]])
+
+    await renderPage(page)
+
+    expect(mocks.replace).not.toHaveBeenCalled()
   })
 
   it("denies someone with no permissions at all", async () => {
@@ -87,7 +106,7 @@ describe.each(PAGES)("user $name page - permission gate", (page) => {
 
     await renderPage(page)
 
-    expect(screen.getByText("You don't have permission to view this page.")).toBeInTheDocument()
+    expect(screen.getByText("Access Denied")).toBeInTheDocument()
     expect(screen.queryByTestId("protected-content")).not.toBeInTheDocument()
   })
 
@@ -105,7 +124,7 @@ describe.each(PAGES)("user $name page - permission gate", (page) => {
     await renderPage(page)
 
     expect(screen.getByTestId("protected-content")).toHaveTextContent("Pat Example")
-    expect(screen.queryByText("You don't have permission to view this page.")).not.toBeInTheDocument()
+    expect(screen.queryByText("Access Denied")).not.toBeInTheDocument()
     expect(mocks.useUser).toHaveBeenCalledWith("u1")
   })
 
@@ -127,7 +146,7 @@ describe.each(PAGES)("user $name page - permission gate", (page) => {
     await renderPage(page)
 
     expect(screen.getByRole("status")).toBeInTheDocument()
-    expect(screen.queryByText("You don't have permission to view this page.")).not.toBeInTheDocument()
+    expect(screen.queryByText("Access Denied")).not.toBeInTheDocument()
     expect(screen.queryByTestId("protected-content")).not.toBeInTheDocument()
     expect(mocks.useUser).not.toHaveBeenCalled()
   })
@@ -137,7 +156,7 @@ describe.each(PAGES)("user $name page - permission gate", (page) => {
 
     await renderPage(page)
 
-    expect(screen.queryByText("You don't have permission to view this page.")).not.toBeInTheDocument()
+    expect(screen.queryByText("Access Denied")).not.toBeInTheDocument()
     expect(screen.queryByTestId("protected-content")).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: /try again/i }))
     expect(mocks.refetch).toHaveBeenCalledTimes(1)
@@ -161,7 +180,7 @@ describe.each(PAGES)("user $name page - permission gate", (page) => {
     await renderPage(page)
 
     expect(screen.queryByTestId("protected-content")).not.toBeInTheDocument()
-    expect(screen.queryByText("You don't have permission to view this page.")).not.toBeInTheDocument()
+    expect(screen.queryByText("Access Denied")).not.toBeInTheDocument()
   })
 })
 

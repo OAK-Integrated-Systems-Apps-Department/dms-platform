@@ -10,6 +10,31 @@ import type { WatermarkTemplateDto } from "./api"
 /** How long the probe's answer is trusted before it is checked again. */
 const STALE_MS = 5 * 60 * 1000
 
+/**
+ * "The module is off" is a deployment fact, so it is remembered for the browser session: without this every full page
+ * load re-asked and logged a 404 in the network tab (QA-010). Only the ABSENT answer is stored - an enabled module is
+ * always re-checked, and the entry expires so enabling the module later is picked up.
+ */
+const ABSENT_KEY = "dms.watermarks.absent-until"
+const ABSENT_TTL_MS = 30 * 60 * 1000
+
+function rememberedAbsent(): boolean {
+  try {
+    const until = Number(window.sessionStorage.getItem(ABSENT_KEY) ?? 0)
+    return until > Date.now()
+  } catch {
+    return false
+  }
+}
+
+function rememberAbsent(): void {
+  try {
+    window.sessionStorage.setItem(ABSENT_KEY, String(Date.now() + ABSENT_TTL_MS))
+  } catch {
+    /* storage unavailable: just probe again next time */
+  }
+}
+
 export interface WatermarkAvailability {
   /** Watermarking can be offered to THIS caller - mapped, and theirs to use. */
   present: boolean
@@ -77,11 +102,16 @@ export function useWatermarkAvailability() {
     staleTime: STALE_MS,
     retry: false,
     queryFn: async () => {
+      if (typeof window !== "undefined" && rememberedAbsent()) {
+        return ABSENT
+      }
       try {
         const templates = await fetchWatermarkTemplates()
         return { present: true, usable: true, unavailableMessage: null, templates }
       } catch (error) {
         if (error instanceof ApiError && (error.status === 404 || error.status === 403)) {
+          // Only a 404 is a deployment fact; a 403 is about this caller and may change on the next login.
+          if (error.status === 404 && typeof window !== "undefined") rememberAbsent()
           return ABSENT
         }
         if (error instanceof ApiError && error.status === 503) {
