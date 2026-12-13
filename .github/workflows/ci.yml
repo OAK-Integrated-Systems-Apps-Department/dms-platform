@@ -176,12 +176,23 @@ jobs:
       - name: Start OpenBao and Keycloak
         run: bash .github/scripts/start-it-services.sh
 
+      # OrganisationAdminLockIT and TenantAdminMembershipPostgresIT skip themselves unless
+      # ADMIN_LOCK_IT_URL names a disposable Postgres (they create their own it_* tables and hold
+      # advisory locks). This job's Postgres service is ephemeral, so give them a database of their
+      # own in it - separate from dms_ci, which the Spring context migrates.
+      - name: Create the database for the admin-lock ITs
+        run: PGPASSWORD=ci-only-postgres psql -h localhost -U postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE admin_lock_it'
+
       # -Dtest bypasses the excludes in pom.xml, so the ITs that need a ClamAV daemon (an upload
       # must be scanned clean before the call returns) are left out here by name. No clamd runs in
       # this job: DocumentUploadIT and DocumentUploadOcrQueueingIT are run locally against the full
       # compose stack, and the six below run in the `integration-clamav` job, which has a clamd.
       # Moved, not dropped: keep this list and that job's -Dtest list in step.
       - name: Integration tests (*IT)
+        env:
+          ADMIN_LOCK_IT_URL: jdbc:postgresql://localhost:5432/admin_lock_it
+          ADMIN_LOCK_IT_USER: postgres
+          ADMIN_LOCK_IT_PASSWORD: ci-only-postgres
         working-directory: backend
         run: ./dms-core/mvnw -B -ntp -f pom.xml -pl dms-core test -Dtest='*IT,!DocumentUploadIT,!DocumentUploadOcrQueueingIT,!IngestionZipLimitsIT,!ConcurrentVersionUploadIT,!BulkImportConcurrencyIT,!IngestionFailureCleanupIT,!VersionPromotionRefusalIT,!WopiSaveSpoolIT' -Dsurefire.failIfNoSpecifiedTests=false
 
