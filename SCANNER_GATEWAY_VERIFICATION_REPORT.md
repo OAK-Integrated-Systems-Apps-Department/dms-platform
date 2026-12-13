@@ -106,7 +106,7 @@ on `PATH`. Gateway data is redirected to a scratch folder for the run, so the re
 **CI smoke script `windows-msi-smoke.ps1`: 18 of 18 PASS** run here against the two MSIs (install, shortcuts, Apps entry,
 bundled Java, bad code → exit 2, gateway running, upgrade over the running gateway, sign-in entry survives, pairing folder
 untouched, uninstall stops the gateway and removes program, shortcuts, Apps entry and the sign-in entry, pairing preserved).
-CI will run the same script with a throw-away `999.0.0` build as the "newer" package.
+CI will run the same script with a throw-away `255.0.0` build (an MSI major version cannot exceed 255) as the "newer" package.
 
 ### 4.2 The earlier app-image run
 The 22-check run on the plain app-image (previous report) is superseded by 4.1 and kept in

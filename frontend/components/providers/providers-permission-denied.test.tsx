@@ -10,6 +10,9 @@ const t = vi.hoisted(() => ({ error: vi.fn(), push: vi.fn() }))
 vi.mock("sonner", () => ({ toast: { error: t.error, success: vi.fn() } }))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: t.push, replace: vi.fn() }), usePathname: () => "/" }))
 vi.mock("@/lib/auth/use-proactive-session-refresh", () => ({ useProactiveSessionRefresh: () => {} }))
+// Providers also polls the signed-in user's permissions. With no server behind the test that poll fails with a
+// "Connection lost" toast, which lands in `t.error` whenever the machine is slow (it did in CI) - not under test here.
+vi.mock("@/lib/auth/use-permission-sync", () => ({ usePermissionSync: () => {} }))
 vi.mock("@/components/ui/sonner", () => ({ Toaster: () => null }))
 vi.mock("@/components/theme-provider", () => ({ ThemeProvider: ({ children }: { children: React.ReactNode }) => children }))
 vi.mock("@/components/layout/nav-progress", () => ({ NavProgress: () => null }))
