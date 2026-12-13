@@ -59,6 +59,10 @@ public final class AuditActionCatalog {
     public static final String LOGOUT = "LOGOUT";
     public static final String PASSWORD_RESET_REQUESTED = "PASSWORD_RESET_REQUESTED";
     public static final String PASSWORD_RESET_COMPLETED = "PASSWORD_RESET_COMPLETED";
+    /** An emailed reset link was submitted but rejected (already used, expired, or the new password failed the policy). */
+    public static final String PASSWORD_RESET_REJECTED = "PASSWORD_RESET_REJECTED";
+    /** A platform administrator reset a tenant administrator's password (by emailed link or a temporary password). */
+    public static final String TENANT_ADMIN_PASSWORD_RESET = "TENANT_ADMIN_PASSWORD_RESET";
     /** The holder changed their own password from inside the DMS (distinct from a reset via emailed link). */
     public static final String PASSWORD_CHANGED = "PASSWORD_CHANGED";
     public static final String USER_CREATED = "USER_CREATED";
@@ -85,6 +89,10 @@ public final class AuditActionCatalog {
     public static final String PERMISSION_MODULE_DELETED = "PERMISSION_MODULE_DELETED";
     public static final String TENANT_CREATED = "TENANT_CREATED";
     public static final String TENANT_PROVISIONED = "TENANT_PROVISIONED";
+    /** A platform administrator added another administrator to an existing organisation. */
+    public static final String TENANT_ADMIN_ADDED = "TENANT_ADMIN_ADDED";
+    /** A platform administrator took administrator access away from someone in an organisation (the account stays). */
+    public static final String TENANT_ADMIN_REMOVED = "TENANT_ADMIN_REMOVED";
     public static final String TENANT_UPDATED = "TENANT_UPDATED";
     public static final String TENANT_DEACTIVATED = "TENANT_DEACTIVATED";
     public static final String ACCESS_DENIED = "ACCESS_DENIED";
@@ -346,6 +354,8 @@ public final class AuditActionCatalog {
             // for why silent session renewal is deliberately not audited.
             Map.entry(PASSWORD_RESET_REQUESTED, new AuditActionSpec("ASM", AuditSeverity.LOW, false)),
             Map.entry(PASSWORD_RESET_COMPLETED, new AuditActionSpec("ASM", AuditSeverity.MEDIUM, false)),
+            Map.entry(PASSWORD_RESET_REJECTED, new AuditActionSpec("ASM", AuditSeverity.MEDIUM, false)),
+            Map.entry(TENANT_ADMIN_PASSWORD_RESET, new AuditActionSpec("ASM", AuditSeverity.HIGH, false)),
             Map.entry(PASSWORD_CHANGED, new AuditActionSpec("ASM", AuditSeverity.MEDIUM, false)),
             // Impersonation (ImpersonationService) - module ASM: starting a
             // session under someone else's identity is at least as
@@ -389,6 +399,9 @@ public final class AuditActionCatalog {
             // every other delete/deactivate entry in this catalog.
             Map.entry(TENANT_CREATED, new AuditActionSpec("OTUA", AuditSeverity.MEDIUM, false)),
             Map.entry(TENANT_PROVISIONED, new AuditActionSpec("OTUA", AuditSeverity.HIGH, false)),
+            // Granting or taking away TENANT_ADMIN is a privilege change, HIGH like TENANT_PROVISIONED.
+            Map.entry(TENANT_ADMIN_ADDED, new AuditActionSpec("OTUA", AuditSeverity.HIGH, false)),
+            Map.entry(TENANT_ADMIN_REMOVED, new AuditActionSpec("OTUA", AuditSeverity.HIGH, false)),
             Map.entry(TENANT_UPDATED, new AuditActionSpec("OTUA", AuditSeverity.MEDIUM, false)),
             Map.entry(TENANT_DEACTIVATED, new AuditActionSpec("OTUA", AuditSeverity.HIGH, false)),
 

@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   Building2,
   Flame,
+  KeyRound,
   Loader2,
   Mail,
   Pause,
@@ -22,6 +23,8 @@ import {
   usePasswordConfirmation,
 } from "@/components/admin/confirm-password"
 import { ConfirmActionDialog } from "@/components/ui/confirm-action-dialog"
+import { RemoveAdminDialog } from "@/components/admin/remove-admin-dialog"
+import { ResetAdminPasswordDialog } from "@/components/admin/reset-admin-password-dialog"
 import { FriendlyDate } from "@/components/documents/browser-items"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -39,6 +42,8 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { ApiError, friendlyMessage } from "@/lib/api-error"
 import {
+  MAX_TENANT_ADMINS,
+  addTenantAdmin,
   deactivateOrganisation,
   fetchOnlineEditingAllowed,
   setOnlineEditingAllowed,
@@ -430,12 +435,31 @@ function AdminsSection({ org }: { org: OrganisationDto }) {
     retry: false,
   })
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const count = admins.data?.length ?? 0
 
   return (
     <div className="border-t border-border pt-4">
-      <p className="mb-2 text-[12px] font-semibold tracking-[0.04em] text-muted-foreground uppercase">
-        Administrator
-      </p>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <p className="text-[12px] font-semibold tracking-[0.04em] text-muted-foreground uppercase">
+          {count > 1 ? "Administrators" : "Administrator"}
+        </p>
+        {admins.data && !adding && (
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={count >= MAX_TENANT_ADMINS}
+            title={
+              count >= MAX_TENANT_ADMINS
+                ? `An organisation can have at most ${MAX_TENANT_ADMINS} administrators.`
+                : undefined
+            }
+            onClick={() => setAdding(true)}
+          >
+            <Plus /> Add administrator
+          </Button>
+        )}
+      </div>
       {admins.isPending && (
         <p className="text-[12.5px] text-muted-foreground">Loading…</p>
       )}
@@ -474,11 +498,177 @@ function AdminsSection({ org }: { org: OrganisationDto }) {
               org={org}
               admin={admin}
               onEdit={() => setEditingId(admin.userId)}
+              canRemove={canRemoveAdmin(admins.data ?? [], admin)}
+              onRemoved={() =>
+                void queryClient.invalidateQueries({ queryKey: ADMINS_KEY })
+              }
             />
           )
         )}
+        {adding && (
+          <AdminAdder
+            org={org}
+            existing={admins.data ?? []}
+            onCancel={() => setAdding(false)}
+            onAdded={() => {
+              setAdding(false)
+              void queryClient.invalidateQueries({ queryKey: ADMINS_KEY })
+            }}
+          />
+        )}
       </div>
     </div>
+  )
+}
+
+/** Form for one more administrator of an organisation that already exists; they are emailed an invitation. */
+function AdminAdder({
+  org,
+  existing,
+  onCancel,
+  onAdded,
+}: {
+  org: OrganisationDto
+  existing: TenantAdminDto[]
+  onCancel: () => void
+  onAdded: () => void
+}) {
+  const [value, setValue] = useState<ExtraAdmin>(EMPTY_EXTRA)
+  const [saving, setSaving] = useState(false)
+  const confirm = usePasswordConfirmation()
+  const [error, setError] = useState<string | null>(null)
+  const set = (field: keyof ExtraAdmin) => (v: string) =>
+    setValue((prev) => ({ ...prev, [field]: v }))
+
+  const email = value.email.trim().toLowerCase()
+  const username = value.username.trim().toLowerCase()
+  // Instant feedback against the people on this screen; the server checks the rest of the platform when adding.
+  const emailTaken =
+    email !== "" && existing.some((a) => a.email.toLowerCase() === email)
+  const usernameTaken =
+    username !== "" &&
+    existing.some(
+      (a) =>
+        a.username.toLowerCase() === username ||
+        a.email.toLowerCase() === username
+    )
+
+  async function add() {
+    setSaving(true)
+    setError(null)
+    try {
+      const added = await addTenantAdmin(confirm.value, org.tenantId, {
+        firstName: value.firstName.trim(),
+        lastName: value.lastName.trim() || undefined,
+        email: value.email.trim(),
+        username: value.username.trim(),
+      })
+      if (added?.warnings?.includes("INVITATION_NOT_SENT")) {
+        toast.warning(
+          `${value.email.trim()} was added, but the invitation email could not be sent. Use "Resend invitation" on their card once mail is working.`,
+          { duration: 15000 }
+        )
+      } else {
+        toast.success(
+          `${value.email.trim()} was added and emailed a link to set their password.`
+        )
+      }
+      onAdded()
+    } catch (e) {
+      confirm.noteError(e)
+      setError(friendlyMessage(e, "Could not add the administrator."))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div
+      role="group"
+      aria-label="Add administrator"
+      className="flex flex-col gap-3 rounded-lg border border-primary bg-card p-3.5"
+    >
+      <Field
+        label="Email"
+        type="email"
+        value={value.email}
+        onChange={set("email")}
+        placeholder="second.admin@acme.com"
+        error={
+          emailTaken
+            ? "Another administrator here already has this email."
+            : value.email.trim() !== "" &&
+                !EMAIL_PATTERN.test(value.email.trim())
+              ? "Enter a valid email."
+              : null
+        }
+        hint="They are emailed a link to set their own password."
+      />
+      <Field
+        label="Username"
+        value={value.username}
+        onChange={set("username")}
+        error={
+          usernameTaken
+            ? "Another administrator here already has this username."
+            : value.username !== "" && !USERNAME_PATTERN.test(value.username)
+              ? "Letters, numbers, dots, hyphens and underscores only"
+              : value.username.trim() !== "" && value.username.trim().length < 3
+                ? "At least 3 characters."
+                : null
+        }
+      />
+      <div className="grid grid-cols-2 gap-3">
+        <Field
+          label="First name"
+          value={value.firstName}
+          onChange={set("firstName")}
+        />
+        <Field
+          label="Last name"
+          optional
+          value={value.lastName}
+          onChange={set("lastName")}
+        />
+      </div>
+      <ConfirmPasswordFields
+        confirm={confirm}
+        hint="Enter your own password to add this administrator."
+      />
+      {error && <p className="text-[12.5px] text-[var(--rust)]">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" onClick={onCancel} disabled={saving}>
+          Cancel
+        </Button>
+        <Button
+          onClick={() => void add()}
+          disabled={
+            !extraComplete(value) ||
+            emailTaken ||
+            usernameTaken ||
+            !confirm.ready ||
+            saving
+          }
+        >
+          {saving && <Loader2 className="animate-spin" />}
+          {saving ? "Adding…" : "Add administrator"}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * An administrator can be removed only if somebody else who is active AND has accepted their invitation would still
+ * administer the organisation (locked, disabled and pending-invitation accounts do not count). The server additionally
+ * asks Keycloak whether the account can sign in and stays the authority.
+ */
+export function canRemoveAdmin(
+  admins: TenantAdminDto[],
+  target: TenantAdminDto
+): boolean {
+  return admins.some(
+    (a) => a.userId !== target.userId && a.status === "active" && a.activated
   )
 }
 
@@ -486,12 +676,19 @@ function AdminCard({
   org,
   admin,
   onEdit,
+  canRemove,
+  onRemoved,
 }: {
   org: OrganisationDto
   admin: TenantAdminDto
   onEdit: () => void
+  /** False for an organisation's only administrator - it always needs one; removing then explains why instead. */
+  canRemove: boolean
+  onRemoved: () => void
 }) {
   const [sending, setSending] = useState(false)
+  const [resetting, setResetting] = useState(false)
+  const [removing, setRemoving] = useState(false)
 
   async function resend() {
     setSending(true)
@@ -551,10 +748,44 @@ function AdminCard({
             <Mail /> Resend invitation
           </Button>
         )}
+        <Button size="sm" variant="outline" onClick={() => setResetting(true)}>
+          <KeyRound /> Reset password
+        </Button>
         <Button size="sm" variant="outline" onClick={onEdit}>
           <Pencil /> Edit
         </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="text-[var(--rust)]"
+          onClick={() => {
+            if (canRemove) {
+              setRemoving(true)
+            } else {
+              toast.error(
+                `Can't remove ${admin.displayName}: they are the only administrator of ${org.tenantName} who can sign in. An organisation must always have one, so add another administrator - and have them accept their invitation - first.`
+              )
+            }
+          }}
+        >
+          <Trash2 /> Remove access
+        </Button>
       </div>
+      {removing && (
+        <RemoveAdminDialog
+          org={org}
+          admin={admin}
+          onClose={() => setRemoving(false)}
+          onRemoved={onRemoved}
+        />
+      )}
+      {resetting && (
+        <ResetAdminPasswordDialog
+          org={org}
+          admin={admin}
+          onClose={() => setResetting(false)}
+        />
+      )}
     </div>
   )
 }

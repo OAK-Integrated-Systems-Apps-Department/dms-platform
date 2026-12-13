@@ -69,9 +69,19 @@ export const AUDIT_ACTION_CATALOG: AuditActionCatalogEntry[] = [
     label: "Password reset requested",
   },
   {
+    action: "TENANT_ADMIN_PASSWORD_RESET",
+    module: "ASM",
+    label: "Tenant administrator password reset",
+  },
+  {
     action: "PASSWORD_RESET_COMPLETED",
     module: "ASM",
     label: "Password reset completed",
+  },
+  {
+    action: "PASSWORD_RESET_REJECTED",
+    module: "ASM",
+    label: "Password reset rejected",
   },
   // The holder changing their own password from inside the DMS - distinct
   // from a reset via an emailed link, which is what the entry above covers.
@@ -133,6 +143,16 @@ export const AUDIT_ACTION_CATALOG: AuditActionCatalogEntry[] = [
   },
   { action: "TENANT_CREATED", module: "OTUA", label: "Tenant created" },
   { action: "TENANT_PROVISIONED", module: "OTUA", label: "Tenant provisioned" },
+  {
+    action: "TENANT_ADMIN_ADDED",
+    module: "OTUA",
+    label: "Tenant administrator added",
+  },
+  {
+    action: "TENANT_ADMIN_REMOVED",
+    module: "OTUA",
+    label: "Tenant administrator access removed",
+  },
   { action: "TENANT_UPDATED", module: "OTUA", label: "Tenant updated" },
   { action: "TENANT_DEACTIVATED", module: "OTUA", label: "Tenant deactivated" },
   { action: "ACCESS_DENIED", module: "ASM", label: "Access denied" },

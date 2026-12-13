@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -92,6 +93,8 @@ public class AuthService {
         KeycloakAuthClient.GrantResult result =
 
                 keycloakAuthClient.passwordGrant(username, password, totp, rememberMe);
+        // Only for the LOGIN_SUCCESS record: whether the offline ("Remember me") grant was actually used.
+        boolean offlineGranted = rememberMe;
         if (rememberMe && result instanceof KeycloakAuthClient.GrantResult.Failure scopeFailure
                 && ("invalid_scope".equals(scopeFailure.keycloakError())
                         || "not_allowed".equals(scopeFailure.keycloakError()))) {
@@ -102,6 +105,7 @@ public class AuthService {
             log.warn("Keycloak refused the offline_access scope for '{}' ({}) - Remember me will not outlast "
                     + "the SSO session. Re-run keycloak-bootstrap.", username, scopeFailure.keycloakError());
             result = keycloakAuthClient.passwordGrant(username, password, totp, false);
+            offlineGranted = false;
         }
         
         if (result instanceof KeycloakAuthClient.GrantResult.Failure failure) {
@@ -143,9 +147,15 @@ public class AuthService {
         // session cookies were only just written above) - actor/tenant
         // must be passed explicitly rather than relying on AuditService's
         // TenantContext-based defaults.
+        // A platform administrator has no tenant profile (user == null). They are identified from the access token
+        // Keycloak just issued for this verified password grant - never from request data.
+        PlatformAdminIdentity platformAdmin = user == null ? platformAdminIdentity(tokens.accessToken()) : null;
         auditService.event(AuditActionCatalog.LOGIN_SUCCESS)
                 .tenantId(user != null ? user.getTenantId() : null)
-                .actor(user != null ? user.getUserId() : null, user != null ? user.getDisplayName() : username)
+                .actor(user != null ? user.getUserId()
+                                : platformAdmin != null ? platformAdmin.id() : null,
+                        user != null ? user.getDisplayName()
+                                : platformAdmin != null ? platformAdmin.username() : username)
                 .objectType(AuditObjectTypes.USER)
                 // No objectId: a login event has no single associated
                 // object distinct from the actor itself (see the
@@ -153,6 +163,8 @@ public class AuthService {
                 // "Null for events with no single object (e.g. login)").
                 .resourceName(username)
                 .outcome(AuditOutcome.SUCCESS)
+                // Makes "was Remember me requested / honoured" provable later; flags only, never tokens or cookies.
+                .newValue(Map.of("rememberMeRequested", rememberMe, "offlineSessionGranted", offlineGranted))
                 // Reflects the factor Keycloak actually verified: a totp
                 // value only reaches this point (a successful grant) if
                 // Keycloak accepted it, never merely because one was
@@ -191,6 +203,25 @@ public class AuthService {
      * Whether a token Keycloak has just issued to us (straight from its token endpoint, so not
      * re-verified here) carries a realm role.
      */
+    /** Who a Keycloak-issued access token belongs to, for a platform administrator only; null otherwise or if unreadable. */
+    record PlatformAdminIdentity(java.util.UUID id, String username) {
+    }
+
+    static PlatformAdminIdentity platformAdminIdentity(String accessToken) {
+        try {
+            if (!hasRealmRole(accessToken, "PLATFORM_ADMIN")) {
+                return null;
+            }
+            com.fasterxml.jackson.databind.JsonNode claims = new com.fasterxml.jackson.databind.ObjectMapper()
+                    .readTree(java.util.Base64.getUrlDecoder().decode(accessToken.split("\\.")[1]));
+            String name = claims.path("preferred_username").asText("");
+            return name.isBlank() ? null
+                    : new PlatformAdminIdentity(java.util.UUID.fromString(claims.path("sub").asText()), name);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     static boolean hasRealmRole(String accessToken, String role) {
         try {
             String[] parts = accessToken.split("\\.");
