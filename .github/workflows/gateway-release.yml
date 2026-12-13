@@ -154,7 +154,7 @@ jobs:
             $wix = if ($env:WIX) { Join-Path $env:WIX "bin" } else { "${env:ProgramFiles(x86)}\WiX Toolset v3.14\bin" }
             $env:PATH = "$wix;$env:PATH"
           }
-          ./package-windows.ps1 -Type msi -Version "999.0.0"   # newer than any real release: used only to test the upgrade
+          ./package-windows.ps1 -Type msi -Version "255.0.0"   # newer than any real release, and the largest major an MSI accepts (0-255): used only to test the upgrade
           $newer = Join-Path $env:RUNNER_TEMP "newer.msi"
           Copy-Item (Get-ChildItem target/package/*.msi | Select-Object -First 1).FullName $newer
           ./windows-msi-smoke.ps1 -Msi $release -UpgradeMsi $newer
