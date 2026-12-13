@@ -51,6 +51,31 @@ class PreviewApiIT extends WorkflowApiSupport {
         UUID versionId = fx.jdbc().queryForObject(
                 "select current_version_id from documents where document_id = ?", UUID.class, documentId);
         fx.putVersionContent(versionId, pdf(2));
+        forgetBackgroundAttempt(versionId);
+    }
+
+    /**
+     * The fixture promotes the version first and writes its bytes afterwards, so the background generator (started by
+     * the promotion) can read the file while it is still being written, fail, and record "failed" against the version
+     * - after which the thumbnail endpoint answers 204 for hours. A real upload stores the bytes before it promotes,
+     * so this race exists only here. Wait for that attempt to finish, then clear whatever it recorded so the endpoints
+     * are exercised on a version nobody has failed.
+     */
+    private void forgetBackgroundAttempt(UUID versionId) throws InterruptedException {
+        long until = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
+        String status;
+        do {
+            status = fx.jdbc().queryForObject(
+                    "select thumbnail_status from document_versions where version_id = ?", String.class, versionId);
+            if (!"pending".equals(status)) {
+                break;
+            }
+            Thread.sleep(50);
+        } while (System.nanoTime() < until);
+        if ("failed".equals(status)) {
+            fx.jdbc().update("update document_versions set thumbnail_status = 'pending', "
+                    + "rendition_failure_reason = null, rendition_failed_at = null where version_id = ?", versionId);
+        }
     }
 
     @Test

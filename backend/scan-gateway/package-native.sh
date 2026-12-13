@@ -38,6 +38,9 @@ version="${3:-}"
 # jpackage wants 1-3 numeric parts: 1.4.0-rc1 -> 1.4.0 ; 0.0.1-SNAPSHOT -> 0.0.1
 app_version="$(printf '%s' "$version" | sed -E 's/[^0-9.].*$//; s/^\.+//; s/\.+$//')"
 printf '%s' "$app_version" | grep -Eq '^[0-9]+(\.[0-9]+){0,2}$' || app_version=0.0.1
+# a macOS .pkg refuses a first number of 0 (pull-request builds are 0.0.0-pr.N): 0.x.y -> 1.x.y for the package's own version only;
+# the file name keeps the real version
+if [ "$kind" = pkg ] && [ "${app_version%%.*}" = 0 ]; then app_version="1.${app_version#*.}"; fi
 
 in=target/package-in; out=target/package
 rm -rf "$in" "$out"; mkdir -p "$in" "$out"; cp "$jar" "$in/"

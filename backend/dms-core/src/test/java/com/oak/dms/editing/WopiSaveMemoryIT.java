@@ -87,7 +87,7 @@ class WopiSaveMemoryIT extends WorkflowApiSupport {
     private volatile Runnable insideTheGate = () -> { };
 
     @BeforeEach
-    void world() {
+    void world() throws Exception {
         tenantId = fx.tenant();
         UUID type = fx.documentType(tenantId, "Contract");
         alice = fx.user(tenantId, "Alice");
@@ -112,6 +112,19 @@ class WopiSaveMemoryIT extends WorkflowApiSupport {
             return new IngestionTicketResponse(UUID.randomUUID(), ScanResultStatus.pending, documentId, null,
                     "Master agreement.docx", 12L, null, null, null, false, OffsetDateTime.now(), null);
         });
+        warmUp();
+    }
+
+    /**
+     * Two small saves, not measured. The first save through a fresh context allocates once-only memory (class loading,
+     * query plans, the at-rest-encryption set-up, the audit chain), several MiB on a cold JVM - which a test of "the
+     * allocation does not grow with the size" would otherwise count against the size it is meant to measure. It showed
+     * as 7.1 MiB against the 4 MiB bound on a loaded CI runner, but never on a warm machine.
+     */
+    private void warmUp() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            controller.putFile(documentId, token(), null, null, new Generated(MIB, true, null));
+        }
     }
 
     private String token() {
