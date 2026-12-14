@@ -267,6 +267,41 @@ jobs:
             infra/keycloak/bootstrap.sh \
           | ssh -F "$SSH_CONFIG" deploy-target "mkdir -p '$DEPLOY_PATH' && tar -xzf - -C '$DEPLOY_PATH'"
 
+      # The installers Administration > Scanners offers for download. dms-core reads them from
+      # infra/production/gateway-artifacts (SCAN_GATEWAY_ARTIFACTS_DIR) and offers only files its
+      # gateway-manifest.json lists with a matching SHA-256. Without this step nothing ever puts a
+      # release there and the page says "No gateway download is available". Takes the newest
+      # gateway-v* release of this repository, checks SHA256SUMS here, and writes the manifest last
+      # so a half-copied release is never offered. Best effort: no release yet, or a failed check,
+      # warns and leaves what is on the server - it never blocks a deploy.
+      - name: Publish the newest gateway release to the server
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="$(gh release list --limit 50 --json tagName --jq '[.[] | select(.tagName | startswith("gateway-v"))][0].tagName // empty' || true)"
+          if [ -z "$tag" ]; then
+            echo "::warning::no gateway-v* release found - the Scanners page will offer no gateway download"
+            exit 0
+          fi
+          tmp="$(mktemp -d)"
+          if ! gh release download "$tag" --dir "$tmp" --pattern 'DMS-Gateway-*' --pattern 'gateway-manifest.json' --pattern 'SHA256SUMS' \
+             || ! ( cd "$tmp" && sha256sum -c SHA256SUMS ); then
+            echo "::warning::gateway release $tag could not be downloaded or verified - nothing was published"
+            rm -rf "$tmp"
+            exit 0
+          fi
+          ( cd "$tmp" && mkdir -p stage && cp DMS-Gateway-* SHA256SUMS stage/ && cp gateway-manifest.json stage/zz-gateway-manifest.json )
+          # tar lists names in the order given: files first, the manifest last, renamed on the server
+          tar -czf - -C "$tmp/stage" $(cd "$tmp/stage" && ls | grep -v '^zz-gateway-manifest.json$') zz-gateway-manifest.json \
+          | ssh -F "$SSH_CONFIG" deploy-target "
+              set -e
+              d='$DEPLOY_PATH/infra/production/gateway-artifacts'
+              mkdir -p \"\$d\" && tar -xzf - -C \"\$d\" && mv -f \"\$d/zz-gateway-manifest.json\" \"\$d/gateway-manifest.json\"
+              chmod -R a+rX \"\$d\""
+          echo "Published $tag to the server's gateway-artifacts folder"
+          rm -rf "$tmp"
+
       # OpenBao mode. No stored credential: this job's own GitHub OIDC token
       # (audience "openbao", only valid for this repo + environment production
       # + main - see bao-ops.sh configure) buys a 10-minute read-only OpenBao
