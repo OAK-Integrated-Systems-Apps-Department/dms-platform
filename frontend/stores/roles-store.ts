@@ -5,7 +5,12 @@ import type { RoleFormValues } from "@/components/roles/schema"
 import type { RoleRecord, RoleStatus } from "@/components/roles/types"
 import { API_BASE_URL } from "@/lib/api-config"
 import { ApiError, friendlyMessage } from "@/lib/api-error"
-import { apiFetch, apiFetchJson, correlationTokenFrom, withCorrelation } from "@/lib/api-fetch"
+import {
+  apiFetch,
+  apiFetchJson,
+  correlationTokenFrom,
+  withCorrelation,
+} from "@/lib/api-fetch"
 import { usePermissionsStore } from "@/stores/permissions-store"
 
 /** Shape returned by `RoleResponse.java`. */
@@ -45,7 +50,9 @@ function toBackendStatus(status: RoleStatus): "active" | "inactive" {
   return status === "Active" ? "active" : "inactive"
 }
 
-function fromBackendGrant(g: BackendRolePermissionResponse): RolePermissionGrant {
+function fromBackendGrant(
+  g: BackendRolePermissionResponse
+): RolePermissionGrant {
   return {
     rolePermissionId: g.rolePermissionId,
     permissionId: g.permissionId,
@@ -74,7 +81,10 @@ function fromBackendGrant(g: BackendRolePermissionResponse): RolePermissionGrant
  * still has no assigned-user count on `RoleResponse` and no "system role"
  * concept at all (see the same caveats noted when Role CRUD was wired up).
  */
-function fromBackend(role: BackendRoleResponse, existing?: RoleRecord): RoleRecord {
+function fromBackend(
+  role: BackendRoleResponse,
+  existing?: RoleRecord
+): RoleRecord {
   return {
     id: role.roleId,
     name: role.roleName,
@@ -110,9 +120,11 @@ interface RolesState {
    * `useRole` (components/roles/use-role.ts), the sole caller, for how
    * this propagates to Role Details / Edit Role / Permission Configuration.
    */
-  fetchRole: (
-    id: string
-  ) => Promise<{ role: RoleRecord | null; notFound: boolean; error: string | null }>
+  fetchRole: (id: string) => Promise<{
+    role: RoleRecord | null
+    notFound: boolean
+    error: string | null
+  }>
   /**
    * GET /api/v1/roles/{roleId}/permissions — resolves a role's currently
    * granted permission codes, and patches both `roles` (the `permissions`
@@ -121,7 +133,9 @@ interface RolesState {
    * Matrix can pull every visible role's grants in parallel without
    * re-fetching each role's name/description/status too.
    */
-  fetchRolePermissions: (roleId: string) => Promise<{ codes: string[]; error: string | null }>
+  fetchRolePermissions: (
+    roleId: string
+  ) => Promise<{ codes: string[]; error: string | null }>
 
   /** POST /api/v1/roles, then grants any initially-selected permissions. Returns the created role, or an error message. */
   addRole: (
@@ -184,7 +198,11 @@ export const useRolesStore = create<RolesState>((set, get) => ({
       // it paginates client-side over the full set (see
       // app/admin/roles/page.tsx's TablePagination) — so this asks for a
       // page large enough to cover realistic tenants in one call.
-      body = await apiFetchJson(`${API_BASE_URL}/api/v1/roles?size=200`, undefined, "Could not load roles.")
+      body = await apiFetchJson(
+        `${API_BASE_URL}/api/v1/roles?size=200`,
+        undefined,
+        "Could not load roles."
+      )
     } catch (err) {
       set({ loading: false, error: friendlyMessage(err) })
       return
@@ -195,7 +213,9 @@ export const useRolesStore = create<RolesState>((set, get) => ({
       return {
         loading: false,
         error: null,
-        roles: body.content.map((role) => fromBackend(role, existingById.get(role.roleId))),
+        roles: body.content.map((role) =>
+          fromBackend(role, existingById.get(role.roleId))
+        ),
       }
     })
   },
@@ -203,7 +223,11 @@ export const useRolesStore = create<RolesState>((set, get) => ({
   fetchRole: async (id) => {
     let body: BackendRoleResponse
     try {
-      body = await apiFetchJson(`${API_BASE_URL}/api/v1/roles/${id}`, undefined, "Could not load this role.")
+      body = await apiFetchJson(
+        `${API_BASE_URL}/api/v1/roles/${id}`,
+        undefined,
+        "Could not load this role."
+      )
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
         return { role: null, notFound: true, error: null }
@@ -292,7 +316,11 @@ export const useRolesStore = create<RolesState>((set, get) => ({
     // this point) — so anything selected on the Add Role form is applied
     // as a second step, once the role itself exists.
     if (values.permissions.length > 0) {
-      const { error: permError } = await get().syncRolePermissions(body.roleId, values.permissions, correlationToken)
+      const { error: permError } = await get().syncRolePermissions(
+        body.roleId,
+        values.permissions,
+        correlationToken
+      )
       if (permError) {
         return {
           role: get().roles.find((r) => r.id === body.roleId) ?? role,
@@ -301,7 +329,10 @@ export const useRolesStore = create<RolesState>((set, get) => ({
       }
     }
 
-    return { role: get().roles.find((r) => r.id === body.roleId) ?? role, error: null }
+    return {
+      role: get().roles.find((r) => r.id === body.roleId) ?? role,
+      error: null,
+    }
   },
 
   updateRole: async (id, values) => {
@@ -342,7 +373,8 @@ export const useRolesStore = create<RolesState>((set, get) => ({
     // Re-fetch current grants fresh rather than trusting whatever's
     // cached in `roleGrants` — a stale local diff could under- or
     // over-apply changes another tab/session already made.
-    const { codes: currentCodes, error: fetchError } = await get().fetchRolePermissions(roleId)
+    const { codes: currentCodes, error: fetchError } =
+      await get().fetchRolePermissions(roleId)
     if (fetchError) return { error: fetchError }
 
     const currentGrants = get().roleGrants[roleId] ?? []
@@ -350,7 +382,9 @@ export const useRolesStore = create<RolesState>((set, get) => ({
     const desiredSet = new Set(desiredCodes)
 
     const toGrant = desiredCodes.filter((code) => !currentSet.has(code))
-    const toRevoke = currentGrants.filter((grant) => !desiredSet.has(grant.permissionCode))
+    const toRevoke = currentGrants.filter(
+      (grant) => !desiredSet.has(grant.permissionCode)
+    )
 
     if (toGrant.length === 0 && toRevoke.length === 0) {
       return { error: null }
@@ -390,7 +424,10 @@ export const useRolesStore = create<RolesState>((set, get) => ({
       )
     })
 
-    const results = await Promise.allSettled([...grantResults, ...revokeResults])
+    const results = await Promise.allSettled([
+      ...grantResults,
+      ...revokeResults,
+    ])
 
     // Re-fetch the real post-sync state regardless of outcome, so
     // `RoleRecord.permissions` always reflects what's actually granted
@@ -404,16 +441,24 @@ export const useRolesStore = create<RolesState>((set, get) => ({
     if (failures.length === 0) return { error: null }
     if (failures.length === 1) {
       const reason = failures[0].reason
-      return { error: reason instanceof Error ? reason.message : "Could not update this role's permissions." }
+      return {
+        error:
+          reason instanceof Error
+            ? reason.message
+            : "Could not update this role's permissions.",
+      }
     }
-    return { error: `${failures.length} permission changes could not be applied. Please review and try again.` }
+    return {
+      error: `${failures.length} permission changes could not be applied. Please review and try again.`,
+    }
   },
 
   toggleStatus: async (id) => {
     const role = get().roles.find((r) => r.id === id)
     if (!role) return { error: "Role not found." }
 
-    const nextStatus: RoleStatus = role.status === "Active" ? "Inactive" : "Active"
+    const nextStatus: RoleStatus =
+      role.status === "Active" ? "Inactive" : "Active"
 
     try {
       await apiFetch(
@@ -434,14 +479,20 @@ export const useRolesStore = create<RolesState>((set, get) => ({
     }
 
     set((state) => ({
-      roles: state.roles.map((r) => (r.id === id ? { ...r, status: nextStatus } : r)),
+      roles: state.roles.map((r) =>
+        r.id === id ? { ...r, status: nextStatus } : r
+      ),
     }))
     return { error: null }
   },
 
   deleteRole: async (id) => {
     try {
-      await apiFetch(`${API_BASE_URL}/api/v1/roles/${id}`, { method: "DELETE" }, "Could not delete the role.")
+      await apiFetch(
+        `${API_BASE_URL}/api/v1/roles/${id}`,
+        { method: "DELETE" },
+        "Could not delete the role."
+      )
     } catch (err) {
       return { error: friendlyMessage(err) }
     }

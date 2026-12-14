@@ -121,19 +121,35 @@ public class DocumentVersionPromoter implements DocumentPromoter {
 
         DocumentVersionCreatedEvent pendingVersionEvent = null;
         if (cleanResult.getIngestionKind() == IngestionKind.new_document) {
+            boolean template = DocumentTemplateService.CREATED_REASON.equals(cleanResult.getCreatedReason());
+            // A new upload is private to the person who uploaded it: it starts with its own access list holding just
+            // them (as a manager), so nobody else can see it until they share it with people/roles - or open it to
+            // the whole organisation by making it follow its folder again (Access panel). Templates stay open.
             documentRepository.save(Document.builder()
                     .documentId(plan.documentId())
                     .tenantId(tenantId)
                     .documentTypeId(cleanResult.getDocumentTypeId())
                     .folderId(cleanResult.getFolderId())
                     .title(cleanResult.getTitle())
-                    .template(DocumentTemplateService.CREATED_REASON.equals(cleanResult.getCreatedReason()))
+                    .template(template)
+                    .accessMode(template || uploadedBy == null ? com.oak.dms.folder.FolderAccessMode.inherit
+                            : com.oak.dms.folder.FolderAccessMode.restricted)
                     .currentVersionId(plan.versionId())
                     .latestVersionId(plan.versionId())
                     .ownerUserId(uploadedBy)
                     .ownerDepartmentId(departmentOf(uploadedBy, tenantId))
                     .createdBy(uploadedBy)
                     .build());
+            if (!template && uploadedBy != null) {
+                entityManager.persist(com.oak.dms.folder.DocumentAccessEntry.builder()
+                        .tenantId(tenantId)
+                        .documentId(plan.documentId())
+                        .principalType(com.oak.dms.folder.FolderAccessEntry.PrincipalType.user)
+                        .principalId(uploadedBy)
+                        .accessLevel(com.oak.dms.folder.FolderAccessLevel.manage)
+                        .createdBy(uploadedBy)
+                        .build());
+            }
             version.majorVersion(1).minorVersion(0).versionLabel("1.0");
             if (cleanResult.getDuplicateOfDocumentId() != null) {
                 // "Keep both" after duplicate detection (2.8): the link is made after this commits, in its own

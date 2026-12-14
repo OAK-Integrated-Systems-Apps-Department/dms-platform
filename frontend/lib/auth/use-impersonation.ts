@@ -1,5 +1,6 @@
 "use client"
 
+import { bumpIdentityEpoch } from "@/lib/auth/identity-epoch"
 import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -43,18 +44,26 @@ export function useImpersonation() {
   const queryClient = useQueryClient()
 
   function onIdentitySwitched() {
+    // Anything still in flight for the previous identity must not land as the new one's.
+    bumpIdentityEpoch()
+    void queryClient.cancelQueries()
     queryClient.clear()
     router.push("/")
   }
 
   const startMutation = useMutation({
-    mutationFn: (targetUserId: string) => startImpersonationRequest(targetUserId),
+    mutationFn: (targetUserId: string) =>
+      startImpersonationRequest(targetUserId),
     onSuccess: () => {
       onIdentitySwitched()
       toast.success("You are now viewing as this user.")
     },
     onError: (error) => {
-      toast.error(error instanceof Error ? error.message : "Could not start impersonating this user.")
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Could not start impersonating this user."
+      )
     },
   })
 
@@ -65,12 +74,15 @@ export function useImpersonation() {
       toast.success("Returned to your own account.")
     },
     onError: (error) => {
-      toast.error(error instanceof Error ? error.message : "Could not end impersonation.")
+      toast.error(
+        error instanceof Error ? error.message : "Could not end impersonation."
+      )
     },
   })
 
   return {
-    startImpersonation: (targetUserId: string) => startMutation.mutate(targetUserId),
+    startImpersonation: (targetUserId: string) =>
+      startMutation.mutate(targetUserId),
     stopImpersonation: () => stopMutation.mutate(),
     isStarting: startMutation.isPending,
     isStopping: stopMutation.isPending,

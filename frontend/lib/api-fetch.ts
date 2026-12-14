@@ -145,6 +145,21 @@ async function fetchWithCredentials(input: string, init: RequestInit): Promise<R
  */
 let refreshPromise: Promise<boolean> | null = null
 
+const TENANT_CONTEXT_MISSING = "TENANT_CONTEXT_MISSING"
+
+/**
+ * A 401 TENANT_CONTEXT_MISSING says the caller IS authenticated but has no tenant profile (a platform administrator
+ * hitting a tenant-only endpoint). Renewing the session cannot change that, so it must not trigger a refresh and retry
+ * - otherwise every such poll costs a token refresh. Reads a clone: the caller still gets the original body.
+ */
+async function isTenantContextMissing(response: Response): Promise<boolean> {
+  const body = await response
+    .clone()
+    .json()
+    .catch(() => null)
+  return body?.code === TENANT_CONTEXT_MISSING
+}
+
 /**
  * How long, after dms-core has answered a refresh with 401 ("this session cannot be renewed"), further refreshes are
  * not even attempted (FE-M3-B). Without it every request that fails afterwards - the next burst of a page's queries,
@@ -233,7 +248,12 @@ export async function apiFetch(
 ): Promise<Response> {
   let response = await fetchWithCredentials(input, init)
 
-  if (response.status === 401 && !isAuthEndpoint(input) && (await refreshSession())) {
+  if (
+    response.status === 401 &&
+    !isAuthEndpoint(input) &&
+    !(await isTenantContextMissing(response)) &&
+    (await refreshSession())
+  ) {
     response = await fetchWithCredentials(input, init)
   }
 
@@ -295,6 +315,7 @@ export async function apiUpload<T>(
   if (
     result.status === 401 &&
     !isAuthEndpoint(input) &&
+    result.body?.code !== TENANT_CONTEXT_MISSING &&
     (await refreshSession())
   ) {
     result = await sendWithProgress(input, body, transfer)

@@ -69,7 +69,8 @@ public class PermissionServiceImpl implements PermissionService {
 
     @Override
     public PermissionResponse createPermission(CreatePermissionRequest request) {
-        UUID tenantId = TenantContext.getTenantId();
+        // A platform administrator (no tenant) creates the SHARED catalogue (tenant_id null); a tenant creates its own (QA-017).
+        UUID tenantId = TenantContext.getTenantIdOrNull();
 
         // Every code created here becomes this tenant's own - so it must
         // be free both within the shared catalog (a tenant shouldn't be
@@ -85,7 +86,7 @@ public class PermissionServiceImpl implements PermissionService {
             throw new DuplicateResourceException(
                     "'" + request.permissionCode() + "' is already used by the platform's shared permission catalog");
         }
-        if (permissionRepository.existsByPermissionCodeAndTenantIdAndDeletedFalse(request.permissionCode(), tenantId)) {
+        if (tenantId != null && permissionRepository.existsByPermissionCodeAndTenantIdAndDeletedFalse(request.permissionCode(), tenantId)) {
             throw new DuplicateResourceException(
                     "A permission already exists with code " + request.permissionCode());
         }
@@ -98,7 +99,7 @@ public class PermissionServiceImpl implements PermissionService {
                 .description(request.description())
                 .tenantId(tenantId)
                 .actionId(action.getActionId())
-                .createdBy(TenantContext.getUserId())
+                .createdBy(TenantContext.getUserIdOrNull())
                 .build();
 
         Permission saved = permissionRepository.save(permission);
@@ -129,7 +130,7 @@ public class PermissionServiceImpl implements PermissionService {
     @Override
     @Transactional(readOnly = true)
     public Page<PermissionResponse> listPermissions(Pageable pageable) {
-        return permissionRepository.findAllVisibleToTenant(TenantContext.getTenantId(), pageable)
+        return permissionRepository.findAllVisibleToTenant(TenantContext.getTenantIdOrNull(), pageable)
                 .map(p -> toEnrichedResponse(p, null));
     }
 
@@ -146,7 +147,7 @@ public class PermissionServiceImpl implements PermissionService {
         permission.setName(request.name());
         permission.setDescription(request.description());
         permission.setActionId(action.getActionId());
-        permission.setUpdatedBy(TenantContext.getUserId());
+        permission.setUpdatedBy(TenantContext.getUserIdOrNull());
         permission.setUpdatedAt(OffsetDateTime.now());
 
         Permission saved = permissionRepository.save(permission);
@@ -190,7 +191,7 @@ public class PermissionServiceImpl implements PermissionService {
 
         permission.setDeleted(true);
         permission.setDeletedAt(OffsetDateTime.now());
-        permission.setUpdatedBy(TenantContext.getUserId());
+        permission.setUpdatedBy(TenantContext.getUserIdOrNull());
         permission.setUpdatedAt(OffsetDateTime.now());
         permissionRepository.save(permission);
         log.info("Deleted permission {}", permissionId);
@@ -206,7 +207,7 @@ public class PermissionServiceImpl implements PermissionService {
 
     /** Visible to the caller (shared, or owned by their tenant) - used by reads, which are allowed to return shared permissions. */
     private Permission findVisible(UUID permissionId) {
-        return permissionRepository.findVisibleToTenant(permissionId, TenantContext.getTenantId())
+        return permissionRepository.findVisibleToTenant(permissionId, TenantContext.getTenantIdOrNull())
                 .orElseThrow(() -> new ResourceNotFoundException("Permission", permissionId));
     }
 
@@ -221,7 +222,8 @@ public class PermissionServiceImpl implements PermissionService {
      */
     private Permission requireOwnedByCallerTenant(UUID permissionId) {
         Permission permission = findVisible(permissionId);
-        if (permission.getTenantId() == null) {
+        // The shared catalogue belongs to the platform: only a platform administrator (no tenant context) may change it.
+        if (permission.getTenantId() == null && TenantContext.getTenantIdOrNull() != null) {
             throw new InvalidPermissionStateException(
                     "'" + permission.getPermissionCode() + "' is part of the platform's shared permission "
                             + "catalog and can't be edited or deleted from a single tenant.");

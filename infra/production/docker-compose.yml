@@ -368,6 +368,8 @@ services:
         required: false
     environment:
       SPRING_PROFILES_ACTIVE: docker
+      # QA-008: no anonymous API description / Swagger UI in production.
+      SPRINGDOC_ENABLED: "false"
       DB_URL: jdbc:postgresql://${DB_HOST:-postgres}:${DB_PORT:-5432}/${DMS_CORE_DB_NAME:-dms_core_db}?sslmode=${DB_SSLMODE:-prefer}
       DB_USERNAME: ${DMS_CORE_DB_USER:-dms_core_user}
       DB_PASSWORD: ${DMS_CORE_DB_PASSWORD}
@@ -502,6 +504,10 @@ services:
     mem_limit: 512m
     # The API URL is baked into this image at build time as same-origin
     # "/api" (frontend/Dockerfile) - nothing host-specific to set here.
+    environment:
+      # Where the frontend's own server-side permission check (proxy.ts) reaches dms-core. The browser-facing
+      # address is empty (same-origin), so this has to be a real host name.
+      DMS_CORE_INTERNAL_URL: http://dms-core:8080
     ports:
       # PROXY_BIND_ADDRESS: 127.0.0.1 (default) when nginx runs on this server. When
       # nginx is on a different server, set it to this server's LAN address and

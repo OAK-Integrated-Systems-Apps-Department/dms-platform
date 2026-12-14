@@ -470,6 +470,7 @@ services:
       DB_USERNAME: dms_core_user
       DB_PASSWORD: ${DMS_CORE_DB_PASSWORD}
       RABBITMQ_HOST: rabbitmq
+      SCAN_GATEWAY_ARTIFACTS_DIR: /opt/dms/gateway-artifacts
       RABBITMQ_USERNAME: dms
       RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
       REDIS_HOST: redis
@@ -576,6 +577,9 @@ services:
       # volume here makes uploaded objects persist across `docker compose
       # up`/restarts, same as postgres_data/redis_data/seaweedfs_data below.
       - documents_data:/data
+      # Gateway release files (packages + gateway-manifest.json) that Administration > Scanners offers for download.
+      # Fill it with backend/scan-gateway/fetch-release.sh; empty is fine (no installer is offered until one is verified).
+      - ./gateway-artifacts:/opt/dms/gateway-artifacts:ro
       # The development encryption key file. Losing this volume makes every
       # locally encrypted object unreadable - dms-core refuses to start
       # rather than quietly creating a new key once encrypted objects exist.

@@ -3,7 +3,10 @@ package com.oak.dms.tenant;
 import com.oak.dms.tenant.dto.CreateTenantRequest;
 import com.oak.dms.tenant.dto.ProvisionTenantRequest;
 import com.oak.dms.tenant.dto.TenantProvisioningResponse;
+import com.oak.dms.tenant.dto.CreateTenantAdminRequest;
+import com.oak.dms.tenant.dto.TenantAdminRemovalResult;
 import com.oak.dms.tenant.dto.TenantAdminResponse;
+import com.oak.dms.tenant.dto.TenantAdminPasswordResetResult;
 import com.oak.dms.tenant.dto.UpdateTenantAdminRequest;
 import com.oak.dms.tenant.dto.UpdateTenantRequest;
 import com.oak.dms.common.dto.PageResponse;
@@ -55,8 +58,8 @@ public class TenantController {
     @PreAuthorize("hasRole('PLATFORM_ADMIN')")
     @Operation(summary = "Onboard a new client: creates the tenant and its first TENANT_ADMIN user together, "
             + "atomically. Prefer this over POST /api/v1/tenants when the tenant needs a working admin - "
-            + "there's no other endpoint that can create a user in a tenant other than the caller's own or "
-            + "grant TENANT_ADMIN.")
+            + "no other endpoint can create a user in a tenant other than the caller's own. Administrators can "
+            + "be added later with POST /api/v1/tenants/{tenantId}/admins.")
     public ResponseEntity<TenantProvisioningResponse> provisionTenant(
             @Valid @RequestBody ProvisionTenantRequest request, HttpServletRequest http) {
         passwordConfirmation.require(http);
@@ -101,6 +104,33 @@ public class TenantController {
         return tenantAdminService.listAdmins(tenantId);
     }
 
+    @PostMapping("/{tenantId}/admins")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @Operation(summary = "Add another administrator to an existing tenant",
+            description = "Creates a new account in the tenant, grants it TENANT_ADMIN and emails an invitation to set a "
+                    + "password. At most 10 administrators per tenant. Needs the platform administrator's own password "
+                    + "(X-Confirm-Password). Audited.")
+    public ResponseEntity<TenantAdminResponse> addTenantAdmin(@PathVariable UUID tenantId,
+                                                              @Valid @RequestBody CreateTenantAdminRequest request,
+                                                              HttpServletRequest http) {
+        passwordConfirmation.require(http);
+        TenantAdminResponse created = tenantAdminService.addAdmin(tenantId, request);
+        return ResponseEntity.created(URI.create("/api/v1/tenants/" + tenantId + "/admins/" + created.userId()))
+                .body(created);
+    }
+
+    @DeleteMapping("/{tenantId}/admins/{userId}")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @Operation(summary = "Take administrator access away from a tenant administrator",
+            description = "Removes the TENANT_ADMIN role and ends their sessions. The account and its documents stay. "
+                    + "Refused for the tenant's only administrator. Needs the platform administrator's own password "
+                    + "(X-Confirm-Password). Audited.")
+    public TenantAdminRemovalResult removeTenantAdmin(@PathVariable UUID tenantId, @PathVariable UUID userId,
+                                                      HttpServletRequest http) {
+        passwordConfirmation.require(http);
+        return tenantAdminService.removeAdmin(tenantId, userId);
+    }
+
     @PutMapping("/{tenantId}/admins/{userId}")
     @PreAuthorize("hasRole('PLATFORM_ADMIN')")
     @Operation(summary = "Correct a tenant administrator's name or email")
@@ -117,6 +147,20 @@ public class TenantController {
     @Operation(summary = "Send the invitation email again to an administrator who has not set up their account")
     public void resendTenantAdminInvite(@PathVariable UUID tenantId, @PathVariable UUID userId) {
         tenantAdminService.resendInvite(tenantId, userId);
+    }
+
+    @PostMapping("/{tenantId}/admins/{userId}/reset-password")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @Operation(summary = "Send a tenant administrator a password reset link",
+            description = "Emails the administrator a link to choose a new password (the existing admin-reset mechanism; "
+                    + "earlier links stop working) and ends all of their existing sessions. Keeps their authenticator app "
+                    + "and roles. Needs the platform administrator's own password (X-Confirm-Password). Audited; no "
+                    + "password or token is returned or recorded. The result lists any follow-up step that did not complete.")
+    public TenantAdminPasswordResetResult sendTenantAdminPasswordResetLink(@PathVariable UUID tenantId,
+                                                                           @PathVariable UUID userId,
+                                                                           HttpServletRequest http) {
+        passwordConfirmation.require(http);
+        return tenantAdminService.sendPasswordResetLink(tenantId, userId);
     }
 
     @GetMapping("/{tenantId}")

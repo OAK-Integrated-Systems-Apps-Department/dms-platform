@@ -9,6 +9,7 @@ import com.oak.dms.audit.helper.AuditEventBuilder;
 import com.oak.dms.audit.helper.AuditReasonSanitizer;
 import com.oak.dms.audit.helper.AuditRecordHasher;
 import com.oak.dms.audit.helper.AuditValueRedactor;
+import com.oak.dms.audit.helper.AuthenticatedPlatformAdmin;
 import com.oak.dms.audit.helper.SystemActor;
 import com.oak.dms.audit.repository.AuditEventRepository;
 import com.oak.dms.security.auth.TenantContext;
@@ -165,6 +166,13 @@ public class AuditService {
             UUID userId = TenantContext.getUserId();
             return new Actor(userId, AuditActorType.USER, TenantContext.getDisplayNameOrNull());
         } catch (IllegalStateException e) {
+            // No tenant user is bound. A signed-in platform administrator never has one (they have no tenant profile),
+            // so they are identified from the validated token; anything else here is genuinely not a person's action.
+            AuthenticatedPlatformAdmin platformAdmin =
+                    TenantContext.isBackgroundJob() ? null : AuthenticatedPlatformAdmin.currentOrNull();
+            if (platformAdmin != null) {
+                return new Actor(platformAdmin.id(), AuditActorType.USER, platformAdmin.username());
+            }
             return new Actor(SystemActor.SYSTEM_USER_ID, AuditActorType.SYSTEM, SystemActor.SYSTEM_DISPLAY_NAME);
         }
     }

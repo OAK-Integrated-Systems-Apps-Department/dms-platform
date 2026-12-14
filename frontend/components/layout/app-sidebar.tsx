@@ -17,6 +17,8 @@ import {
   groupHasHref,
 } from "@/components/dashboard/nav-utils"
 import { PermissionCodes } from "@/lib/auth/permission-codes"
+import { isNavItemAllowed } from "@/lib/auth/nav-access"
+import { useDashboardScope } from "@/lib/auth/use-dashboard-scope"
 import { usePermissions } from "@/lib/auth/use-permissions"
 import { useEditingConfig } from "@/lib/checkout/use-checkout"
 import { useIsPlatformAdmin } from "@/lib/auth/use-is-platform-admin"
@@ -88,8 +90,10 @@ export function AppSidebar({
   const { resolvedTheme, setTheme } = useTheme()
   const isDark = resolvedTheme === "dark"
   const pathname = usePathname()
-  const { hasAnyPermission } = usePermissions()
+  const { hasAnyPermission, permissions } = usePermissions()
   const { isPlatformAdmin } = useIsPlatformAdmin()
+  // Tenant-only items (tasks, inbox, mentions) and their polls exist only once the profile has resolved to a tenant user.
+  const { isTenant } = useDashboardScope()
   // The two are mutually exclusive as the backend reports them: /me/platform-roles
   // includes PLATFORM_ADMIN, while the per-user lookup behind useIsTenantAdmin
   // deliberately excludes it - so `adminOnly` items have to check both.
@@ -141,18 +145,9 @@ export function AppSidebar({
   const visibleSections = filterNavSections(
     navSections,
     (item) =>
-      (!item.platformAdminOnly || isPlatformAdmin) &&
+      (!item.tenantOnly || isTenant) &&
       featureOn(item.feature) &&
-      (!item.adminOnly || isPlatformAdmin || isTenantAdmin) &&
-      (!item.platformAdminOrPermission ||
-        isPlatformAdmin ||
-        hasAnyPermission(item.platformAdminOrPermission)) &&
-      (!item.permission ||
-        hasAnyPermission(
-          ...(Array.isArray(item.permission)
-            ? item.permission
-            : [item.permission])
-        ))
+      isNavItemAllowed(item, { permissions, isPlatformAdmin, isTenantAdmin })
   )
 
   // Only one item may read as active: the longest href matching the path, so

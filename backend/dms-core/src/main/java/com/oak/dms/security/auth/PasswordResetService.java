@@ -30,6 +30,9 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Map;
+import java.time.Duration;
 import java.util.UUID;
 
 /**
@@ -77,6 +80,9 @@ public class PasswordResetService {
     private final PasswordChangedMailer passwordChangedMailer;
     private final BrandingProperties branding;
     private final AuditService auditService;
+
+    @Value("${dms.security.trusted-proxy-hops:1}")
+    private int trustedProxyHops;
 
     @Value("${app.frontend-base-url}")
     private String frontendBaseUrl;
@@ -191,9 +197,22 @@ public class PasswordResetService {
      * @throws InvalidResetTokenException if the token is unknown, already used, or expired
      * @throws KeycloakPasswordPolicyException if Keycloak rejects the new password
      */
-    @Transactional
+    // noRollbackFor: the rejection audit rows written below must commit even though the request ends in an exception
+    // (nothing else has been written on those paths).
+    @Transactional(noRollbackFor = {InvalidResetTokenException.class, KeycloakPasswordPolicyException.class})
     public void resetPassword(String rawToken, String newPassword) {
-        PasswordResetToken token = findValidToken(rawToken).orElseThrow(InvalidResetTokenException::new);
+        Optional<PasswordResetToken> stored = rawToken == null || rawToken.isBlank()
+                ? Optional.empty()
+                : tokenRepository.findByTokenHash(hash(rawToken));
+        PasswordResetToken token = stored
+                .filter(t -> !t.isUsed())
+                .filter(t -> !t.isExpired(OffsetDateTime.now()))
+                .orElse(null);
+        if (token == null) {
+            auditRejected(stored.orElse(null),
+                    stored.map(t -> t.isUsed() ? "TOKEN_USED" : "TOKEN_EXPIRED").orElse(null));
+            throw new InvalidResetTokenException();
+        }
         User user = userRepository.findById(token.getUserId()).orElseThrow(InvalidResetTokenException::new);
 
         try {
@@ -203,6 +222,7 @@ public class PasswordResetService {
             if (status == 400) {
                 // Realm password policy rejected it (too short/weak/reused/etc.) -
                 // the token itself stays valid so the person can just try again.
+                auditRejected(token, "PASSWORD_POLICY");
                 throw new KeycloakPasswordPolicyException();
             }
             throw e;
@@ -279,6 +299,58 @@ public class PasswordResetService {
             userRepository.save(user);
         } catch (Exception e) {
             log.warn("Could not record last password change for user {}: {}", user.getUserId(), e.getMessage());
+        }
+    }
+
+    private static final Duration REJECTION_AUDIT_WINDOW = Duration.ofMinutes(10);
+    private static final int REJECTION_AUDIT_MAX_TRACKED = 2_000;
+    /** token id + reason -> when a rejection was last audited; keeps one record per window, per instance. */
+    private final Map<String, Long> recentRejections = new ConcurrentHashMap<>();
+
+    /**
+     * Audits a rejected redemption only when the submitted token matches a stored one (so the owning user and tenant are
+     * known): a token the system never issued has nobody to attach the event to, and recording those would let anyone grow
+     * the audit table. It is logged without the token instead. One record per token and reason per window, so repeated
+     * clicks or a script cannot flood the trail. The caller's response is identical for every rejection, and an audit
+     * failure never changes it. Never records the token, the submitted password or any hash.
+     */
+    private void auditRejected(PasswordResetToken token, String reason) {
+        if (token == null || reason == null) {
+            log.info("Password reset rejected: the link is not recognised");
+            return;
+        }
+        long now = System.currentTimeMillis();
+        long windowMs = REJECTION_AUDIT_WINDOW.toMillis();
+        if (recentRejections.size() > REJECTION_AUDIT_MAX_TRACKED) {
+            recentRejections.values().removeIf(at -> now - at >= windowMs);
+        }
+        boolean[] record = {false};
+        recentRejections.compute(token.getId() + ":" + reason, (k, previous) -> {
+            if (previous == null || now - previous >= windowMs) {
+                record[0] = true;
+                return now;
+            }
+            return previous;
+        });
+        if (!record[0]) {
+            return;
+        }
+        try {
+            User user = userRepository.findById(token.getUserId()).orElse(null);
+            if (user == null) {
+                return;
+            }
+            auditService.event(AuditActionCatalog.PASSWORD_RESET_REJECTED)
+                    .tenantId(user.getTenantId())
+                    .actor(user.getUserId(), user.getDisplayName())
+                    .objectType(AuditObjectTypes.USER)
+                    .objectId(user.getUserId())
+                    .resourceName(user.getUsername())
+                    .outcome("PASSWORD_POLICY".equals(reason) ? AuditOutcome.FAILURE : AuditOutcome.DENIED)
+                    .failureReason(reason)
+                    .log();
+        } catch (RuntimeException e) {
+            log.warn("Could not record a rejected password reset for user {}: {}", token.getUserId(), e.getMessage());
         }
     }
 
@@ -412,12 +484,8 @@ public class PasswordResetService {
         }
     }
 
-    /** Same first-hop X-Forwarded-For handling as {@link LoginAttemptLimiter}, for the audit trail only. */
-    private static String clientIp(HttpServletRequest request) {
-        String forwardedFor = request.getHeader("X-Forwarded-For");
-        if (forwardedFor != null && !forwardedFor.isBlank()) {
-            return forwardedFor.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
+    /** Same trusted-proxy rule as {@link LoginAttemptLimiter}, for the audit trail only. */
+    private String clientIp(HttpServletRequest request) {
+        return ClientIp.resolve(request, trustedProxyHops);
     }
 }

@@ -26,9 +26,35 @@ public record ExportJobResponse(
         int documentCount,
         Long fileSizeBytes,
         String failureReason,
-        OffsetDateTime completedAt
+        OffsetDateTime completedAt,
+        /** How many different documents were chosen, for an export of chosen documents; null for a folder or date-range export. */
+        Integer requestedCount,
+        /**
+         * Chosen documents that are not in the export: the ones the requester cannot open and the ones that do not exist
+         * are not told apart, so this reveals nothing about any particular id. 0 when everything chosen was included.
+         */
+        int unavailableCount
 ) {
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
+
+    /** The number of distinct ids in the stored request, or null when the export was not by ids. */
+    static Integer requestedCountOf(String requestParams) {
+        try {
+            com.fasterxml.jackson.databind.JsonNode ids = JSON.readTree(requestParams == null ? "{}" : requestParams)
+                    .path("documentIds");
+            if (!ids.isArray() || ids.isEmpty()) {
+                return null;
+            }
+            java.util.Set<String> distinct = new java.util.HashSet<>();
+            ids.forEach(n -> distinct.add(n.asText()));
+            return distinct.size();
+        } catch (java.io.IOException e) {
+            return null;
+        }
+    }
+
     public static ExportJobResponse from(ExportJob job) {
+        Integer requested = requestedCountOf(job.getRequestParams());
         boolean available = job.getStatus() == ExportJobStatus.completed && job.getFileObjectKey() != null
                 && (job.getExpiresAt() == null || job.getExpiresAt().isAfter(OffsetDateTime.now()));
         return new ExportJobResponse(
@@ -43,6 +69,8 @@ public record ExportJobResponse(
                 job.getDocumentCount(),
                 job.getFileSizeBytes(),
                 job.getFailureReason(),
-                job.getCompletedAt());
+                job.getCompletedAt(),
+                requested,
+                requested == null ? 0 : Math.max(0, requested - job.getDocumentCount()));
     }
 }

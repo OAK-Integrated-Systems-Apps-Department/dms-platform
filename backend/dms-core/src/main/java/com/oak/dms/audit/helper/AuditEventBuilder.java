@@ -110,7 +110,9 @@ public final class AuditEventBuilder {
     }
 
     public AuditEventBuilder resourceName(String resourceName) {
-        this.resourceName = resourceName;
+        // audit_events.resource_name is varchar(255): a longer name used to make the audit insert - and the operation that
+        // wanted to record it - fail (QA-020). The record keeps the first 255 characters.
+        this.resourceName = resourceName != null && resourceName.length() > 255 ? resourceName.substring(0, 255) : resourceName;
         return this;
     }
 

@@ -26,11 +26,8 @@ import java.util.Map;
  * from here, the same figures sit behind one authorisation check, and neither Prometheus nor Grafana needs
  * to be reachable from a browser at all.
  * <p>
- * Works WITHOUT tenant context, like the rest of {@code /api/v1/platform} -
- * a platform administrator belongs to no tenant and always has access, and
- * TENANT_ADMIN holds it like every permission. Anyone else needs a role
- * carrying {@code shad.view-system-health-dashboard} (logs:
- * {@code shad.view-system-logs}), which a tenant admin assigns.
+ * Works WITHOUT tenant context, like the rest of {@code /api/v1/platform}.
+ * Restricted to PLATFORM_ADMIN: the data spans every tenant (QA-002).
  */
 @RestController
 @RequestMapping("/api/v1/monitoring")
@@ -43,6 +40,13 @@ public class MonitoringController {
      * who could pass any duration could ask for a year at a fine step, and
      * the range query behind it has no cost ceiling.
      */
+    /**
+     * Metrics and logs are installation-wide: Prometheus/Loki hold every tenant's traffic, log lines name other
+     * tenants' users, and nothing here is filtered by tenant. So the whole controller is platform-administrator only;
+     * the shad.* permissions are no longer sufficient (a tenant admin implicitly holds them - QA-002).
+     */
+    private static final String PLATFORM_ONLY = "hasRole('PLATFORM_ADMIN')";
+
     private static final Map<String, Duration> WINDOWS = Map.of(
             "1h", Duration.ofHours(1),
             "6h", Duration.ofHours(6),
@@ -55,7 +59,7 @@ public class MonitoringController {
     private final AlertsService alertsService;
 
     @GetMapping("/snapshot")
-    @PreAuthorize("@authz.hasPermission(T(com.oak.dms.security.rbac.catalog.PermissionCodes).SHAD_VIEW_SYSTEM_HEALTH)")
+    @PreAuthorize(PLATFORM_ONLY)
     @Operation(summary = "Current value of every monitored figure",
             description = "Counts, rates and sizes from Prometheus. A figure with a null value has no "
                     + "sample - which is not the same as zero, and the screen shows it as 'no data'.")
@@ -64,7 +68,7 @@ public class MonitoringController {
     }
 
     @GetMapping("/series")
-    @PreAuthorize("@authz.hasPermission(T(com.oak.dms.security.rbac.catalog.PermissionCodes).SHAD_VIEW_SYSTEM_HEALTH)")
+    @PreAuthorize(PLATFORM_ONLY)
     @Operation(summary = "The chartable figures over a window",
             description = "range is one of 1h, 6h, 24h, 7d. The step is derived from the window, so "
                     + "every window costs about the same to compute and to draw.")
@@ -77,7 +81,7 @@ public class MonitoringController {
     }
 
     @GetMapping("/services")
-    @PreAuthorize("@authz.hasPermission(T(com.oak.dms.security.rbac.catalog.PermissionCodes).SHAD_VIEW_SYSTEM_HEALTH)")
+    @PreAuthorize(PLATFORM_ONLY)
     @Operation(summary = "Which services are answering, and which are not",
             description = "Scraped services report via `up`; the ones with no metrics endpoint "
                     + "(Keycloak, object storage, the converter, the virus scanner, mail, the web "
@@ -87,7 +91,7 @@ public class MonitoringController {
     }
 
     @GetMapping("/alerts")
-    @PreAuthorize("@authz.hasPermission(T(com.oak.dms.security.rbac.catalog.PermissionCodes).SHAD_VIEW_SYSTEM_HEALTH)")
+    @PreAuthorize(PLATFORM_ONLY)
     @Operation(summary = "Every alert rule and whether it is firing",
             description = "Read from Prometheus. There is no Alertmanager, so nothing else delivers "
                     + "these - this endpoint is how a firing alert is seen at all. Firing and "
@@ -97,7 +101,7 @@ public class MonitoringController {
     }
 
     @GetMapping("/logs")
-    @PreAuthorize("@authz.hasPermission(T(com.oak.dms.security.rbac.catalog.PermissionCodes).SHAD_VIEW_SYSTEM_LOGS)")
+    @PreAuthorize(PLATFORM_ONLY)
     @Operation(summary = "Recent log lines for one service, newest first",
             description = "Read from Loki. level is one of TRACE..FATAL, range one of 15m, 1h, 6h, "
                     + "24h, 7d. Log lines can carry anything the service printed - reading "
@@ -113,7 +117,7 @@ public class MonitoringController {
     }
 
     @GetMapping("/health")
-    @PreAuthorize("@authz.hasPermission(T(com.oak.dms.security.rbac.catalog.PermissionCodes).SHAD_VIEW_SYSTEM_HEALTH)")
+    @PreAuthorize(PLATFORM_ONLY)
     @Operation(summary = "What the backend itself thinks of its dependencies",
             description = "Spring Actuator's health indicators, read in-process. Different from "
                     + "/services: that says a port is listening, this says a query from our own "
@@ -140,7 +144,7 @@ public class MonitoringController {
      * consumer copies it straight into another header.
      */
     @GetMapping("/panel-auth")
-    @PreAuthorize("@authz.hasPermission(T(com.oak.dms.security.rbac.catalog.PermissionCodes).SHAD_VIEW_SYSTEM_HEALTH)")
+    @PreAuthorize(PLATFORM_ONLY)
     @Operation(summary = "Confirms the caller may view monitoring panels, and names them",
             description = "For the frontend's Grafana panel proxy. Returns 204 with X-Dms-User; "
                     + "never a body.")

@@ -45,6 +45,8 @@ public record PermissionResponse(
         String moduleCode,
         String moduleName,
         boolean deprecated,
+        /** enforced | deprecated | redundant | reserved - whether granting this code has any effect (QA-019). */
+        String enforcement,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt
 ) {

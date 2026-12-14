@@ -157,11 +157,13 @@ class RecordsRetentionIT extends WorkflowApiSupport {
     @Test
     void aDocumentUnderLegalHold_cannotBeDeleted_byAnyoneIncludingAnAdministrator() throws Exception {
         placeHold("Investigation");
-        User deleter = fx.user(tenantId, "Dee");
+        // The document's owner: deleting is the owner's (or a manager's) call, not any role holder's.
+        User deleter = owner;
         fx.role(tenantId, "Deleters", new String[]{VIEW, DELETE}, deleter);
-        // The hold refuses the delete for everyone, an administrator with every CRM permission included.
-        call(delete("/api/v1/documents/" + documentId), fx.jwtFor(admin), null, 409);
+        // The hold refuses the delete for the one who may delete it (its owner). Someone who neither owns nor manages
+        // the document is refused earlier, before the hold is even weighed.
         call(delete("/api/v1/documents/" + documentId), fx.jwtFor(deleter), null, 409);
+        call(delete("/api/v1/documents/" + documentId), fx.jwtFor(admin), null, 403);
         assertThat(fx.count("select count(*) from documents where document_id = ? and not is_deleted", documentId)).isEqualTo(1);
     }
 
@@ -636,7 +638,8 @@ class RecordsRetentionIT extends WorkflowApiSupport {
 
     @Test
     void whenProtectionIsOn_aDocumentARuleStillCoversCannotBeDeleted_untilItsRetentionEnds() throws Exception {
-        User deleter = fx.user(tenantId, "Dee");
+        // The document's owner: deleting is the owner's (or a manager's) call, not any role holder's.
+        User deleter = owner;
         fx.role(tenantId, "Deleters", new String[]{VIEW, "docm.documents.delete"}, deleter);
         createPolicy(admin, rule("Invoices", "document_type", type, 1, "years", 6, "years", "HMRC"), 200);
 
@@ -663,7 +666,8 @@ class RecordsRetentionIT extends WorkflowApiSupport {
 
     @Test
     void protectionNeverOverridesLegalHold_andOffMeansOff() throws Exception {
-        User deleter = fx.user(tenantId, "Dee");
+        // The document's owner: deleting is the owner's (or a manager's) call, not any role holder's.
+        User deleter = owner;
         fx.role(tenantId, "Deleters", new String[]{VIEW, "docm.documents.delete"}, deleter);
         // No rule at all, protection off: only the hold stops a delete.
         placeHold("Investigation");

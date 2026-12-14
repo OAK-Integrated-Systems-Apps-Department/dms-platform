@@ -1,0 +1,35 @@
+PASS MSI install (no administrator): exit code 0  -- exit 0
+PASS MSI install: Start menu and desktop shortcuts created, one Apps entry  -- [C:\Users\<user>\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\DMS\DMS-Gateway.lnk, C:\Users\<user>\Desktop\DMS-Gateway.lnk] arp=1
+PASS install: files present (exe, bundled runtime, app jar)  -- C:\Users\<user>\AppData\Local\DMS-Gateway
+PASS environment: the test PC looks like one with NO Java (JAVA_HOME removed, no java on PATH)  -- where java exit=1
+PASS pairing data lives OUTSIDE the install folder  -- <work>\run\localappdata\DMS-Gateway-Data  vs  C:\Users\<user>\AppData\Local\DMS-Gateway
+PASS pairing: a wrong code is refused (exit 2) and nothing is saved  -- exit 2
+PASS pairing: a good code saves the key  -- <work>\run\localappdata\DMS-Gateway-Data\gateway.properties
+PASS connect: gateway reaches the DMS and heartbeats (running from the installed exe)  -- heartbeats=1
+PASS version/OS reported on heartbeat  -- version=0.0.1 os=windows
+PASS pairing: key stored, never in the install folder  -- key line present in data folder
+PASS pairing: key file is owner-only (no Users/Everyone ACE)  -- <work>\run\localappdata\DMS-Gateway-Data\gateway.properties <pc>\<user>:(R,W,D,WDAC) |  | Successfully processed 1 files; Failed processing 0 files |
+PASS autostart: per-user sign-in entry (HKCU Run, no admin) registered and points at the installed exe  -- HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run     DMS Scan Gateway    REG_SZ    C:\Users\<user>\AppData\Local\DMS-Gateway\DMS-Gateway.e
+PASS connection test: gateway probes the scanner on the office address and reports it verified  -- {"state":"passed","message":"Connected to an eSCL scanner (JPEG output)."}
+PASS reconnect: restart (no args) reuses the saved pairing, no new pairing call  -- pair calls so far=2 (1 refused + 1 accepted)
+PASS scanner discovery: configured scanner is announced in the heartbeat  -- [{"deviceKey":"escl:127.0.0.1:60784","label":"Front desk","adapterType":"escl","deviceRef":"http://127.0.0.1:60784/eSCL","capabilities":{"resolutions":[200,300],"colorModes":["gray","
+PASS scan: a scan job from the DMS produces a PDF uploaded back  -- pdf bytes=2416 status=completed
+PASS MSI upgrade: the installer stopped the running gateway (no locked files)
+PASS MSI upgrade: the start-at-sign-in entry survived the upgrade
+PASS MSI upgrade 0.0.1 -> 0.0.2 over the old one: exit code 0, still ONE Apps entry, shortcuts kept  -- exit 0 arp=1
+PASS upgrade 0.0.1 -> 0.0.2: still paired (no new code), reports the new version  -- version=0.0.2, pair calls=2
+PASS upgrade: pairing file byte-identical
+PASS MSI uninstall: the installer stopped the running gateway
+PASS MSI uninstall: exit code 0  -- exit 0
+PASS MSI uninstall: the sign-in startup entry is removed BY THE UNINSTALL (no manual step)
+PASS MSI uninstall: shortcuts and Apps entry removed  -- [] arp=0
+PASS uninstall: program folder removed; pairing data kept
+PASS MSI reinstall: exit code 0  -- exit 0
+PASS reinstall: reconnects with the preserved pairing, no code needed  -- pair calls=2
+PASS re-pair after forgetting: a new code works  -- pair calls=3
+PASS security: the gateway key appears only in gateway.properties (not in logs or the install folder)
+PASS security: no key anywhere in the MSI install folder
+PASS security: a gateway.log exists and holds no key or pairing code  -- checked 702 bytes
+cleanup: removing the test MSI install -> exit 0
+cleanup: sign-in entry present afterwards = false
+SUMMARY: 32 passed, 0 failed

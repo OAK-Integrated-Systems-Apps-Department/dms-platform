@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
+import { useDashboardScope } from "@/lib/auth/use-dashboard-scope"
 import {
   archiveNotification,
   fetchDeliveries,
@@ -21,21 +22,25 @@ const UNREAD_KEY = ["notifications", "unread"]
 
 /** The bell badge + nav badge: the caller's unread count, polled like My Tasks. */
 export function useUnreadCount(enabled = true) {
+  // Tenant-scoped: idle until the profile has resolved to a tenant user (a platform administrator never qualifies).
+  const { isTenant } = useDashboardScope()
   return useQuery({
     queryKey: UNREAD_KEY,
     queryFn: fetchUnreadCount,
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
     retry: false,
-    enabled,
+    enabled: enabled && isTenant,
   })
 }
 
 export function useNotifications(page: number, size: number, unread = false) {
+  const { isTenant } = useDashboardScope()
   return useQuery({
     queryKey: [...INBOX_KEY, page, size, unread],
     queryFn: () => fetchNotifications(page, size, unread),
     refetchInterval: 30_000,
+    enabled: isTenant,
   })
 }
 

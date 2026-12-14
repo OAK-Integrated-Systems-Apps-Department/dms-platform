@@ -18,7 +18,7 @@ public interface DocumentAccessRepository extends JpaRepository<DocumentAccessEn
             select e from DocumentAccessEntry e
             where e.tenantId = :tenantId
               and ((e.principalType = com.oak.dms.folder.FolderAccessEntry.PrincipalType.user and e.principalId = :userId)
-                or (e.principalType = com.oak.dms.folder.FolderAccessEntry.PrincipalType.role and e.principalId in :roleIds))
+                or (e.principalType in (com.oak.dms.folder.FolderAccessEntry.PrincipalType.role, com.oak.dms.folder.FolderAccessEntry.PrincipalType.department) and e.principalId in :roleIds))
             """)
     List<DocumentAccessEntry> findForPrincipals(@Param("tenantId") UUID tenantId, @Param("userId") UUID userId,
                                                 @Param("roleIds") Collection<UUID> roleIds);

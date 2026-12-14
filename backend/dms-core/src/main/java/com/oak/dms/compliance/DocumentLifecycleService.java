@@ -271,7 +271,7 @@ public class DocumentLifecycleService {
             throw ComplianceException.conflict("DOCUMENT_REFERENCED", "\"" + document.getTitle()
                     + "\" is a supporting document in an approval that is still in progress. Finish or cancel the approval first.");
         }
-        documentService.deleteDocument(documentId);
+        documentService.disposeDocument(documentId);
         auditService.event(AuditActionCatalog.DOCUMENT_RETENTION_DISPOSED).objectType(AuditObjectTypes.DOCUMENT)
                 .objectId(documentId).resourceName(document.getTitle()).outcome(AuditOutcome.SUCCESS)
                 .reason(reason.strip()).newValue(Map.of("action", "moved to the recycle bin")).log();

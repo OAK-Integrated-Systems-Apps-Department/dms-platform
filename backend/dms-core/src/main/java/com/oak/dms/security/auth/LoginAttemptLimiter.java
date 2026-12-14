@@ -2,6 +2,8 @@ package com.oak.dms.security.auth;
 
 import com.oak.dms.common.exception.TooManyAuthAttemptsException;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
@@ -33,13 +35,20 @@ public class LoginAttemptLimiter {
 
     private final ConcurrentHashMap<String, Window> windowsByIp = new ConcurrentHashMap<>();
     private final Clock clock;
+    private final int trustedProxyHops;
 
-    public LoginAttemptLimiter() {
-        this(Clock.systemUTC());
+    @Autowired
+    public LoginAttemptLimiter(@Value("${dms.security.trusted-proxy-hops:1}") int trustedProxyHops) {
+        this(Clock.systemUTC(), trustedProxyHops);
     }
 
     LoginAttemptLimiter(Clock clock) {
+        this(clock, 1);
+    }
+
+    LoginAttemptLimiter(Clock clock, int trustedProxyHops) {
         this.clock = clock;
+        this.trustedProxyHops = trustedProxyHops;
     }
 
     /** @throws TooManyAuthAttemptsException if the calling IP has exceeded the window's attempt budget. */
@@ -61,26 +70,9 @@ public class LoginAttemptLimiter {
         opportunisticCleanup(now);
     }
 
-    /**
-     * Prefers the standard proxy header (dms-core normally sits behind a
-     * load balancer/reverse proxy that terminates TLS and forwards this),
-     * falling back to the direct socket address for local dev without a
-     * proxy in front. Only the first hop of X-Forwarded-For is trusted -
-     * see the caveat below.
-     */
+    /** See {@link ClientIp}: a client-supplied X-Forwarded-For must not pick the bucket (QA-012). */
     private String clientIp(HttpServletRequest request) {
-        String forwardedFor = request.getHeader("X-Forwarded-For");
-        if (forwardedFor != null && !forwardedFor.isBlank()) {
-            // The first entry is whichever hop is closest to the client as
-            // seen by the *nearest* proxy. This is only trustworthy if
-            // every proxy in front of dms-core overwrites/appends correctly
-            // and a client can't inject its own X-Forwarded-For and have it
-            // pass through untouched - true for a standard reverse-proxy
-            // setup (nginx/ALB/etc.) but verify this holds for your actual
-            // edge topology before relying on it in production.
-            return forwardedFor.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
+        return ClientIp.resolve(request, trustedProxyHops);
     }
 
     /**

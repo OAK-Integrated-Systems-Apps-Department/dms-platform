@@ -186,6 +186,12 @@ public class IngestionProcessor {
             purgeStaging(scanResultId);
         } catch (ScanException | StorageObjectMover.StagedObjectChangedException | StorageException e) {
             recordFailure(scanResultId, leaseToken, e.getMessage());
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            // The database refused the data itself (a value too long, a constraint): the same bytes will be refused on every
+            // retry, so it ends here rather than cycling as "pending" forever (QA-020).
+            log.error("Scan result {} cannot be promoted - the database rejected its data", scanResultId, e);
+            failTerminal(scanResultId, leaseToken, "The file could not be saved: its details were rejected by the database.");
+            purgeStaging(scanResultId);
         } catch (RuntimeException e) {
             log.error("Unexpected failure processing scan result {}", scanResultId, e);
             recordFailure(scanResultId, leaseToken, "Unexpected error: " + e.getClass().getSimpleName());

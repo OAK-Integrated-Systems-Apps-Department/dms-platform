@@ -3,7 +3,9 @@
 import { useQuery } from "@tanstack/react-query"
 
 import { API_BASE_URL } from "@/lib/api-config"
+import { isNoTenantContext } from "@/lib/api-error"
 import { apiFetchJson } from "@/lib/api-fetch"
+import { currentIdentityEpoch } from "@/lib/auth/identity-epoch"
 
 /** Mirrors backend/dms-core's UserResponse DTO (only the fields the UI uses). */
 export interface CurrentUser {
@@ -57,11 +59,16 @@ export function initialsOf(displayName: string): string {
 }
 
 async function fetchCurrentUser(): Promise<CurrentUser> {
-  return apiFetchJson(
+  const epoch = currentIdentityEpoch()
+  const user = await apiFetchJson<CurrentUser>(
     `${API_BASE_URL}/api/v1/users/me`,
     undefined,
     "Could not load your profile."
   )
+  // The signed-in identity changed while this was in flight (impersonation started or stopped): the answer is the
+  // previous identity's. Never let it stand in for the current one - ask again under the new identity.
+  if (epoch !== currentIdentityEpoch()) return fetchCurrentUser()
+  return user
 }
 
 /**
@@ -69,15 +76,31 @@ async function fetchCurrentUser(): Promise<CurrentUser> {
  * which replaced the dashboard's old mock user.
  * `initials` is derived client-side since the backend doesn't return one.
  */
+export const currentUserQueryOptions = {
+  queryKey: ["current-user"],
+  queryFn: fetchCurrentUser,
+  retry: false,
+  // A caller with no local profile (a platform administrator: /users/me answers 401 by design) leaves this query in
+  // "error". Retrying it whenever another component mounts resets it to "pending" for a moment, which makes
+  // RouteAccessBoundary swap the page for its loading state, unmount it, remount it and retry again - a request storm
+  // and a page that never renders. An errored profile is re-read on focus, after a 403 and by the permission watcher.
+  retryOnMount: false,
+} as const
+
 export function useCurrentUser() {
-  const query = useQuery({
-    queryKey: ["current-user"],
-    queryFn: fetchCurrentUser,
-    retry: false,
-  })
+  const query = useQuery(currentUserQueryOptions)
+  // A profile that has already failed (and never succeeded) is a terminal answer, not "still loading": while it is
+  // re-read in the background (focus, the permission watcher) react-query reports it as pending again, and callers
+  // that gate on "pending" would swap the page for a spinner each time. Keep reporting the failure until data arrives.
+  const failedBefore = !query.data && query.errorUpdatedAt > 0
 
   return {
     ...query,
+    isPending: query.isPending && !failedBefore,
+    isLoading: query.isLoading && !failedBefore,
+    isError: query.isError || failedBefore,
+    /** Signed in, but with no tenant profile (a platform administrator): not an expired session, not a failure to retry. */
+    noTenantContext: isNoTenantContext(query.error),
     initials: query.data ? initialsOf(query.data.displayName) : undefined,
   }
 }

@@ -1,8 +1,8 @@
 "use client"
 
 import type { ReactNode } from "react"
-import { AlertTriangle } from "lucide-react"
 
+import { AccessDeniedView } from "@/components/errors/access-denied-view"
 import { BackendUnavailable } from "@/components/ui/backend-unavailable"
 import { LoadingState } from "@/components/ui/loading-state"
 import { useCurrentUser } from "@/lib/auth/use-current-user"
@@ -16,7 +16,7 @@ interface PermissionGateProps {
    */
   permission: string | string[]
   children: ReactNode
-  /** Shown instead of the default access-denied message, when set. */
+  /** @deprecated Ignored: every denied page shows the same 403 wording. Kept so existing callers still compile. */
   message?: string
 }
 
@@ -38,7 +38,7 @@ interface PermissionGateProps {
  * doesn't see a flash of "access denied" before their real permission
  * set arrives.
  */
-export function PermissionGate({ permission, children, message }: PermissionGateProps) {
+export function PermissionGate({ permission, children }: PermissionGateProps) {
   const { hasAnyPermission, isLoading } = usePermissions()
   const currentUser = useCurrentUser()
   const codes = Array.isArray(permission) ? permission : [permission]
@@ -54,14 +54,8 @@ export function PermissionGate({ permission, children, message }: PermissionGate
     return <BackendUnavailable onRetry={() => void currentUser.refetch()} />
   }
 
-  if (!allowed) {
-    return (
-      <div className="flex flex-col items-center gap-2 rounded-lg border border-border bg-card py-16 text-center text-[13.5px] text-muted-foreground shadow-[var(--ledger-shadow)]">
-        <AlertTriangle size={20} className="text-[var(--rust)]" />
-        {message ?? "You don't have permission to view this page."}
-      </div>
-    )
-  }
+  // Decided, and the answer is no: the 403 view in this page's own layout (never a redirect, never the content).
+  if (!allowed) return <AccessDeniedView />
 
   return <>{children}</>
 }

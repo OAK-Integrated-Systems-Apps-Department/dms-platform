@@ -24,7 +24,7 @@ export interface FolderDto {
 export type FolderAccessMode = "inherit" | "everyone" | "restricted"
 /** view: browse and download; edit: also upload, move documents, create and rename subfolders; manage: also move/delete the folder and change its access. */
 export type FolderAccessLevel = "none" | "view" | "edit" | "manage"
-export type PrincipalType = "user" | "role"
+export type PrincipalType = "user" | "role" | "department"
 
 const LEVEL_ORDER: FolderAccessLevel[] = ["none", "view", "edit", "manage"]
 

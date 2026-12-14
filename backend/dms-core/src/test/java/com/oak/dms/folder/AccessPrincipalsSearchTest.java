@@ -32,7 +32,10 @@ class AccessPrincipalsSearchTest {
     void setUp() {
         users = mock(UserRepository.class);
         roles = mock(RoleRepository.class);
-        principals = new AccessPrincipals(mock(UserRoleRepository.class), users, roles);
+        var departments = mock(com.oak.dms.department.repository.DepartmentRepository.class);
+        when(departments.search(any(), any(), any(), any(Pageable.class)))
+                .thenReturn(org.springframework.data.domain.Page.empty());
+        principals = new AccessPrincipals(mock(UserRoleRepository.class), users, roles, departments);
         TenantContext.set(tenantId, UUID.randomUUID());
         when(users.searchActive(eq(tenantId), any(), any(Pageable.class))).thenReturn(List.of());
         when(roles.searchByName(eq(tenantId), any(), any(Pageable.class))).thenReturn(List.of());

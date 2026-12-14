@@ -71,14 +71,14 @@ const DOCUMENT_MODES: ModeOption[] = [
   {
     value: "inherit",
     icon: CornerLeftUp,
-    title: "Same as its folder",
+    title: "Everyone in the organisation",
     description:
-      "Follows the folder it's filed in. At the top level it's open to everyone.",
+      "Anyone who can use Documents can open it. If it's filed in a restricted folder, that folder's rules still apply.",
   },
   {
     value: "restricted",
     icon: Lock,
-    title: "Only specific people and roles",
+    title: "Only specific people, roles and departments",
     description:
       "Only they (and admins) can open it, whatever its folder allows - others won't see it.",
   },
@@ -101,7 +101,7 @@ const FOLDER_MODES: ModeOption[] = [
   {
     value: "restricted",
     icon: Lock,
-    title: "Only specific people and roles",
+    title: "Only specific people, roles and departments",
     description: "Hidden from everyone else - they won't even see it exists.",
   },
 ]
@@ -159,7 +159,10 @@ export function AccessSheet({
             <Loader2 size={14} className="animate-spin" /> Loading…
           </p>
         ) : access.isError ? (
-          <LoadFailed error={access.error} fallback="Could not load who has access." />
+          <LoadFailed
+            error={access.error}
+            fallback="Could not load who has access."
+          />
         ) : (
           <AccessEditor
             key={access.dataUpdatedAt}
@@ -205,7 +208,9 @@ function AccessEditor({
   )
   const newcomers =
     mode === "restricted"
-      ? entries.filter((e) => !alreadyOn.has(`${e.principalType}:${e.principalId}`))
+      ? entries.filter(
+          (e) => !alreadyOn.has(`${e.principalType}:${e.principalId}`)
+        )
       : []
   const inheritedLabel =
     access.effectiveMode === "restricted"
@@ -301,9 +306,9 @@ function AccessEditor({
         </div>
 
         {mode === "restricted" && (
-          <section aria-label="People and roles with access">
+          <section aria-label="People, roles and departments with access">
             <h3 className="mb-2 text-[13px] font-semibold">
-              People and roles with access
+              People, roles and departments with access
             </h3>
             {!readOnly && (
               <PrincipalPicker
@@ -318,7 +323,7 @@ function AccessEditor({
               />
             )}
             {entries.length === 0 ? (
-              <p className="mt-3 rounded-lg border border-dashed border-border px-3.5 py-4 text-center text-[12.5px] text-muted-foreground bg-card">
+              <p className="mt-3 rounded-lg border border-dashed border-border bg-card px-3.5 py-4 text-center text-[12.5px] text-muted-foreground">
                 Nobody added yet. You&apos;ll be kept as a manager, and admins
                 always have access.
               </p>
@@ -371,7 +376,7 @@ function AccessEditor({
                         onClick={() =>
                           setEntries(entries.filter((_, j) => j !== i))
                         }
-                        className="flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground size-8 rounded-btn"
+                        className="flex size-8 items-center justify-center rounded-btn text-muted-foreground hover:bg-muted hover:text-foreground"
                       >
                         <X size={14} />
                       </button>
@@ -450,18 +455,24 @@ function AccessEditor({
   )
 }
 
-function PrincipalAvatar({ type }: { type: "user" | "role" }) {
+function PrincipalAvatar({ type }: { type: "user" | "role" | "department" }) {
   return (
     <span
       aria-hidden="true"
       className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
     >
-      {type === "user" ? <User size={15} /> : <Users size={15} />}
+      {type === "user" ? (
+        <User size={15} />
+      ) : type === "department" ? (
+        <Building2 size={15} />
+      ) : (
+        <Users size={15} />
+      )}
     </span>
   )
 }
 
-/** Search box listing matching users and roles; picking one adds it. */
+/** Search box listing matching users, roles and departments; picking one adds it. */
 function PrincipalPicker({
   taken,
   onPick,
@@ -497,8 +508,8 @@ function PrincipalPicker({
           onChange={(e) => setQ(e.target.value)}
           onFocus={() => setFocused(true)}
           onBlur={() => setTimeout(() => setFocused(false), 150)}
-          placeholder="Add people or roles…"
-          aria-label="Add people or roles"
+          placeholder="Add people, roles or departments…"
+          aria-label="Add people, roles or departments"
           className="h-full flex-1 bg-transparent text-[13px] outline-none"
         />
       </label>
@@ -510,7 +521,7 @@ function PrincipalPicker({
             </li>
           ) : options.length === 0 ? (
             <li className="px-3 py-2 text-[12.5px] text-muted-foreground">
-              No matching people or roles.
+              No matching people, roles or departments.
             </li>
           ) : (
             options.map((p) => (

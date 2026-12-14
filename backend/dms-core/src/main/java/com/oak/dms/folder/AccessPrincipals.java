@@ -1,6 +1,8 @@
 package com.oak.dms.folder;
 
 import com.oak.dms.common.sql.LikePatterns;
+import com.oak.dms.department.entity.Department;
+import com.oak.dms.department.repository.DepartmentRepository;
 import com.oak.dms.folder.FolderAccessEntry.PrincipalType;
 import com.oak.dms.folder.dto.FolderDtos.AccessPrincipal;
 import com.oak.dms.folder.dto.FolderDtos.FolderAccessEntryRequest;
@@ -43,6 +45,7 @@ public class AccessPrincipals {
     private final UserRoleRepository userRoleRepository;
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
+    private final DepartmentRepository departmentRepository;
 
     /** One user or role at a level - a folder's or a document's entry, before or after saving. */
     public record Grant(PrincipalType type, UUID principalId, FolderAccessLevel level) {
@@ -59,7 +62,10 @@ public class AccessPrincipals {
 
     /** {@link #callerRoleIds()} for another user - access worked out on someone else's behalf. */
     public List<UUID> roleIdsOf(UUID tenantId, UUID userId) {
-        List<UUID> roles = userRoleRepository.findActiveRoleIds(userId, tenantId);
+        List<UUID> roles = new ArrayList<>(userRoleRepository.findActiveRoleIds(userId, tenantId));
+        // A department the user belongs to grants the same way a role does, so its id rides in the same list: the
+        // ids are UUIDs, never shared between a role and a department.
+        userRepository.findById(userId).map(User::getDepartmentId).ifPresent(roles::add);
         return roles.isEmpty() ? List.of(NONE) : roles;
     }
 
@@ -91,7 +97,8 @@ public class AccessPrincipals {
         Set<UUID> myRoles = Set.copyOf(callerRoleIds());
         boolean managed = wanted.values().stream().anyMatch(g -> g.level() == FolderAccessLevel.manage
                 && ((g.type() == PrincipalType.user && g.principalId().equals(userId))
-                || (g.type() == PrincipalType.role && myRoles.contains(g.principalId()))));
+                || ((g.type() == PrincipalType.role || g.type() == PrincipalType.department)
+                && myRoles.contains(g.principalId()))));
         if (!managed) {
             Grant me = new Grant(PrincipalType.user, userId, FolderAccessLevel.manage);
             wanted.put(me.key(), me);
@@ -107,8 +114,17 @@ public class AccessPrincipals {
         Map<UUID, Role> roles = roleRepository
                 .findAllByRoleIdInAndTenantIdAndDeletedFalse(ids(grants, PrincipalType.role), tenantId).stream()
                 .collect(Collectors.toMap(Role::getRoleId, Function.identity()));
+        Map<UUID, Department> departments = departmentRepository
+                .findByDepartmentIdInAndTenantIdAndDeletedFalse(ids(grants, PrincipalType.department), tenantId).stream()
+                .collect(Collectors.toMap(Department::getDepartmentId, Function.identity()));
         List<FolderAccessEntryResponse> out = new ArrayList<>();
         for (Grant g : grants) {
+            if (g.type() == PrincipalType.department && departments.containsKey(g.principalId())) {
+                Department d = departments.get(g.principalId());
+                out.add(new FolderAccessEntryResponse("department", d.getDepartmentId(), d.getName(), "Department",
+                        g.level().name()));
+                continue;
+            }
             if (g.type() == PrincipalType.user && users.containsKey(g.principalId())) {
                 User u = users.get(g.principalId());
                 out.add(new FolderAccessEntryResponse("user", u.getUserId(), nameOf(u), u.getEmail(), g.level().name()));
@@ -134,6 +150,10 @@ public class AccessPrincipals {
         roleRepository.searchByName(tenantId, LikePatterns.escape(term), PageRequest.of(0, PICKER_LIMIT))
                 .forEach(r -> results.add(new AccessPrincipal(PrincipalType.role.name(), r.getRoleId(),
                         r.getRoleName(), "Role")));
+        departmentRepository.search(tenantId, null, term.isEmpty() ? null : LikePatterns.contains(term),
+                        PageRequest.of(0, PICKER_LIMIT))
+                .forEach(d -> results.add(new AccessPrincipal(PrincipalType.department.name(), d.getDepartmentId(),
+                        d.getName(), "Department")));
         return results;
     }
 
@@ -157,6 +177,11 @@ public class AccessPrincipals {
         UUID tenantId = TenantContext.getTenantId();
         Set<UUID> userIds = ids(grants, PrincipalType.user);
         Set<UUID> roleIds = ids(grants, PrincipalType.role);
+        Set<UUID> departmentIds = ids(grants, PrincipalType.department);
+        if (!departmentIds.isEmpty() && departmentRepository
+                .findByDepartmentIdInAndTenantIdAndDeletedFalse(departmentIds, tenantId).size() != departmentIds.size()) {
+            throw FolderException.badRequest("FOLDER_ACCESS_INVALID", "One of the chosen departments no longer exists.");
+        }
         if (!userIds.isEmpty()
                 && userRepository.findAllByUserIdInAndTenantIdAndDeletedFalse(userIds, tenantId).size() != userIds.size()) {
             throw FolderException.badRequest("FOLDER_ACCESS_INVALID", "One of the chosen people no longer exists.");

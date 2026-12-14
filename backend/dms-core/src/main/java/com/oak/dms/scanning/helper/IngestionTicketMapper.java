@@ -17,8 +17,17 @@ import java.util.UUID;
 @Component
 public class IngestionTicketMapper {
 
+    /** A pending upload older than this is no longer "being scanned": something is holding it (QA-015). */
+    static final java.time.Duration STALLED_AFTER = java.time.Duration.ofMinutes(5);
+
     public IngestionTicketResponse toTicket(ScanResult row, UUID documentId) {
-        boolean retrying = row.getStatus() == ScanResultStatus.pending && row.getAttemptCount() > 0;
+        return toTicket(row, documentId, java.time.OffsetDateTime.now());
+    }
+
+    IngestionTicketResponse toTicket(ScanResult row, UUID documentId, java.time.OffsetDateTime now) {
+        boolean stalled = row.getStatus() == ScanResultStatus.pending && row.getCreatedAt() != null
+                && row.getCreatedAt().plus(STALLED_AFTER).isBefore(now);
+        boolean retrying = row.getStatus() == ScanResultStatus.pending && (row.getAttemptCount() > 0 || stalled);
         boolean threat = row.getStatus() == ScanResultStatus.infected || row.getStatus() == ScanResultStatus.quarantined;
         return new IngestionTicketResponse(
                 row.getScanResultId(),
@@ -29,11 +38,19 @@ public class IngestionTicketMapper {
                 row.getSizeBytes(),
                 row.getFileHash(),
                 threat ? row.getThreatName() : null,
-                message(row.getStatus(), retrying, row.getThreatName(), row.getFailureReason()),
+                stalled ? STALLED_MESSAGE
+                        : message(row.getStatus(), retrying, row.getThreatName(), row.getFailureReason()),
                 retrying,
                 row.getCreatedAt(),
                 row.getCompletedAt());
     }
+
+    /**
+     * Said instead of "being scanned" once an upload has sat pending past {@link #STALLED_AFTER}: a storage or scan
+     * outage, or a stuck row, used to look like normal progress forever (QA-015 / QA-020).
+     */
+    static final String STALLED_MESSAGE = "This upload is taking longer than expected and is being retried automatically. "
+            + "If it does not complete, contact your administrator.";
 
     private static String message(ScanResultStatus status, boolean retrying, String threatName, String reason) {
         return switch (status) {

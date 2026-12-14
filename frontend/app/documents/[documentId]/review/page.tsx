@@ -2,6 +2,8 @@
 
 import { use } from "react"
 
+import { GuardedRoute } from "@/components/admin/guarded-route"
+import { PermissionCodes } from "@/lib/auth/permission-codes"
 import { DocumentReviewContent } from "@/components/documents/document-review-content"
 
 /**
@@ -18,5 +20,12 @@ export default function DocumentReviewPage({
   params: Promise<{ documentId: string }>
 }) {
   const { documentId } = use(params)
-  return <DocumentReviewContent documentId={documentId} />
+  return (
+    <GuardedRoute
+      permission={PermissionCodes.OS_REVIEW_VIEW_QUEUE}
+      activeLabel="Review Queue"
+    >
+      <DocumentReviewContent documentId={documentId} />
+    </GuardedRoute>
+  )
 }

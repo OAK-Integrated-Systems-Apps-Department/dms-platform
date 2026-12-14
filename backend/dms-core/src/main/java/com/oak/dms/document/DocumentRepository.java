@@ -181,8 +181,29 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
             + "and (:ownerId is null or d.ownerUserId = :ownerId) "
             + "and (:ownerDepartmentId is null or d.ownerDepartmentId = :ownerDepartmentId) ";
 
+    /**
+     * "Open documents only" (the Documents page): leaves out documents with their own access list, which include every
+     * freshly uploaded one until its owner shares it. :openOnly false means no narrowing.
+     */
+    String OPEN_ONLY = "and (:openOnly = false or d.accessMode = com.oak.dms.folder.FolderAccessMode.inherit "
+            + "or d.documentId in :shared) ";
+
+    /** Of {@code ids}, the live documents the user does not own - what others have shared with them. */
+    @Query("select d.documentId from Document d where d.tenantId = :tenantId and d.deleted = false "
+            + "and d.documentId in :ids and (d.ownerUserId is null or d.ownerUserId <> :userId)")
+    List<UUID> idsNotOwnedBy(@Param("tenantId") UUID tenantId, @Param("ids") Collection<UUID> ids,
+                             @Param("userId") UUID userId);
+
+    /** The user's own restricted documents that someone other than themselves is on the list of. */
+    @Query("select d.documentId from Document d where d.tenantId = :tenantId and d.deleted = false "
+            + "and d.ownerUserId = :userId and d.accessMode = com.oak.dms.folder.FolderAccessMode.restricted "
+            + "and exists (select 1 from com.oak.dms.folder.DocumentAccessEntry e where e.tenantId = :tenantId "
+            + "and e.documentId = d.documentId and not (e.principalType = com.oak.dms.folder.FolderAccessEntry.PrincipalType.user "
+            + "and e.principalId = :userId))")
+    List<UUID> idsOwnedAndSharedOn(@Param("tenantId") UUID tenantId, @Param("userId") UUID userId);
+
     /** "All documents": the top level and every folder the caller can see. */
-    @Query("select d from Document d where " + LIVE_TITLED + NARROWED + "and ((" + FOLLOWS_FOLDER
+    @Query("select d from Document d where " + LIVE_TITLED + NARROWED + OPEN_ONLY + "and ((" + FOLLOWS_FOLDER
             + " and (d.folderId is null or d.folderId not in :hidden)) or " + ON_ITS_LIST + " or " + IN_MY_WORKFLOW + ")")
     Page<Document> findVisible(@Param("tenantId") UUID tenantId, @Param("title") String title, @Param("states") Collection<String> states,
                                @Param("hidden") Collection<UUID> hiddenFolderIds,
@@ -190,10 +211,10 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
                                @Param("workflowReadable") Collection<UUID> workflowReadableDocumentIds,
                                @Param("documentTypeId") UUID documentTypeId,
                                @Param("excludeDocumentId") UUID excludeDocumentId,
-            @Param("ownerId") UUID ownerId, @Param("ownerDepartmentId") UUID ownerDepartmentId, Pageable pageable);
+            @Param("ownerId") UUID ownerId, @Param("ownerDepartmentId") UUID ownerDepartmentId, @Param("openOnly") boolean openOnly, @Param("shared") Collection<UUID> sharedIds, Pageable pageable);
 
     /** One folder the caller can see. */
-    @Query("select d from Document d where " + LIVE_TITLED + NARROWED + "and d.folderId = :folderId and ((" + FOLLOWS_FOLDER
+    @Query("select d from Document d where " + LIVE_TITLED + NARROWED + OPEN_ONLY + "and d.folderId = :folderId and ((" + FOLLOWS_FOLDER
             + ") or " + ON_ITS_LIST + " or " + IN_MY_WORKFLOW + ")")
     Page<Document> findVisibleInFolder(@Param("tenantId") UUID tenantId, @Param("title") String title, @Param("states") Collection<String> states,
                                        @Param("folderId") UUID folderId,
@@ -201,40 +222,40 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
                                        @Param("workflowReadable") Collection<UUID> workflowReadableDocumentIds,
                                        @Param("documentTypeId") UUID documentTypeId,
                                        @Param("excludeDocumentId") UUID excludeDocumentId,
-            @Param("ownerId") UUID ownerId, @Param("ownerDepartmentId") UUID ownerDepartmentId, Pageable pageable);
+            @Param("ownerId") UUID ownerId, @Param("ownerDepartmentId") UUID ownerDepartmentId, @Param("openOnly") boolean openOnly, @Param("shared") Collection<UUID> sharedIds, Pageable pageable);
 
     /** The top level. */
-    @Query("select d from Document d where " + LIVE_TITLED + NARROWED + "and d.folderId is null and ((" + FOLLOWS_FOLDER
+    @Query("select d from Document d where " + LIVE_TITLED + NARROWED + OPEN_ONLY + "and d.folderId is null and ((" + FOLLOWS_FOLDER
             + ") or " + ON_ITS_LIST + " or " + IN_MY_WORKFLOW + ")")
     Page<Document> findVisibleAtTopLevel(@Param("tenantId") UUID tenantId, @Param("title") String title, @Param("states") Collection<String> states,
                                          @Param("granted") Collection<UUID> grantedDocumentIds,
                                          @Param("workflowReadable") Collection<UUID> workflowReadableDocumentIds,
                                          @Param("documentTypeId") UUID documentTypeId,
                                          @Param("excludeDocumentId") UUID excludeDocumentId,
-            @Param("ownerId") UUID ownerId, @Param("ownerDepartmentId") UUID ownerDepartmentId, Pageable pageable);
+            @Param("ownerId") UUID ownerId, @Param("ownerDepartmentId") UUID ownerDepartmentId, @Param("openOnly") boolean openOnly, @Param("shared") Collection<UUID> sharedIds, Pageable pageable);
 
     // The same three listings for a caller who sees everything (an admin, or a tenant with nothing
     // restricted): no access predicate to evaluate, only the browser's own filters.
 
     /** "All documents" for a caller who sees everything. */
-    @Query("select d from Document d where " + LIVE_TITLED + NARROWED)
+    @Query("select d from Document d where " + LIVE_TITLED + NARROWED + OPEN_ONLY)
     Page<Document> findLive(@Param("tenantId") UUID tenantId, @Param("title") String title, @Param("states") Collection<String> states,
                             @Param("documentTypeId") UUID documentTypeId,
                             @Param("excludeDocumentId") UUID excludeDocumentId,
-            @Param("ownerId") UUID ownerId, @Param("ownerDepartmentId") UUID ownerDepartmentId, Pageable pageable);
+            @Param("ownerId") UUID ownerId, @Param("ownerDepartmentId") UUID ownerDepartmentId, @Param("openOnly") boolean openOnly, @Param("shared") Collection<UUID> sharedIds, Pageable pageable);
 
-    @Query("select d from Document d where " + LIVE_TITLED + NARROWED + "and d.folderId = :folderId")
+    @Query("select d from Document d where " + LIVE_TITLED + NARROWED + OPEN_ONLY + "and d.folderId = :folderId")
     Page<Document> findLiveInFolder(@Param("tenantId") UUID tenantId, @Param("title") String title, @Param("states") Collection<String> states,
                                     @Param("folderId") UUID folderId,
                                     @Param("documentTypeId") UUID documentTypeId,
                                     @Param("excludeDocumentId") UUID excludeDocumentId,
-            @Param("ownerId") UUID ownerId, @Param("ownerDepartmentId") UUID ownerDepartmentId, Pageable pageable);
+            @Param("ownerId") UUID ownerId, @Param("ownerDepartmentId") UUID ownerDepartmentId, @Param("openOnly") boolean openOnly, @Param("shared") Collection<UUID> sharedIds, Pageable pageable);
 
-    @Query("select d from Document d where " + LIVE_TITLED + NARROWED + "and d.folderId is null")
+    @Query("select d from Document d where " + LIVE_TITLED + NARROWED + OPEN_ONLY + "and d.folderId is null")
     Page<Document> findLiveAtTopLevel(@Param("tenantId") UUID tenantId, @Param("title") String title, @Param("states") Collection<String> states,
                                       @Param("documentTypeId") UUID documentTypeId,
                                       @Param("excludeDocumentId") UUID excludeDocumentId,
-            @Param("ownerId") UUID ownerId, @Param("ownerDepartmentId") UUID ownerDepartmentId, Pageable pageable);
+            @Param("ownerId") UUID ownerId, @Param("ownerDepartmentId") UUID ownerDepartmentId, @Param("openOnly") boolean openOnly, @Param("shared") Collection<UUID> sharedIds, Pageable pageable);
 
     // Browsing by relationship (2.8): the same visibility rules as above, over every folder, with the
     // document required to have an active link of the type (any type if :relTypeId is null) to or from
@@ -280,7 +301,7 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
             + "and (d.ownerUserId is null or d.ownerUserId <> :userId) "
             + "and d.documentId in (select e.documentId from com.oak.dms.folder.DocumentAccessEntry e "
             + "where e.tenantId = :tenantId and ((e.principalType = com.oak.dms.folder.FolderAccessEntry.PrincipalType.user and e.principalId = :userId) "
-            + "or (e.principalType = com.oak.dms.folder.FolderAccessEntry.PrincipalType.role and e.principalId in :roleIds)))")
+            + "or (e.principalType in (com.oak.dms.folder.FolderAccessEntry.PrincipalType.role, com.oak.dms.folder.FolderAccessEntry.PrincipalType.department) and e.principalId in :roleIds)))")
     Page<Document> findSharedWith(@Param("tenantId") UUID tenantId, @Param("title") String title, @Param("states") Collection<String> states,
                                   @Param("userId") UUID userId, @Param("roleIds") Collection<UUID> roleIds,
                                   Pageable pageable);

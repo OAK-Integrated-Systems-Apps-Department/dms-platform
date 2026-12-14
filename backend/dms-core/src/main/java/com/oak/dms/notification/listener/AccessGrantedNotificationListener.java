@@ -32,12 +32,16 @@ public class AccessGrantedNotificationListener {
     private final NotificationService notificationService;
     private final UserRoleRepository userRoleRepository;
     private final UserRepository userRepository;
+    private final com.oak.dms.department.repository.DepartmentRepository departmentRepository;
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onAccessGranted(AccessGrantedEvent event) {
         Set<UUID> recipients = new LinkedHashSet<>(event.userIds());
         if (!event.roleIds().isEmpty()) {
             recipients.addAll(userRoleRepository.findActiveUserIdsByRoleIds(event.tenantId(), event.roleIds()));
+        }
+        for (UUID departmentId : event.departmentIds()) {
+            departmentRepository.findMembers(event.tenantId(), departmentId).forEach(u -> recipients.add(u.getUserId()));
         }
         recipients.remove(event.actorUserId());
         if (recipients.isEmpty()) {

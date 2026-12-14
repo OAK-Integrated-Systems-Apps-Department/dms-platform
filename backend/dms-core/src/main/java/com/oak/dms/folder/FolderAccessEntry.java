@@ -26,7 +26,7 @@ import java.util.UUID;
 @Builder
 public class FolderAccessEntry {
 
-    public enum PrincipalType { user, role }
+    public enum PrincipalType { user, role, department }
 
     @Id
     @UuidGenerator

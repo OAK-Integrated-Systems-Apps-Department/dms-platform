@@ -5,12 +5,9 @@
  * `PermissionCodes.java` on the backend - keep both in sync, and add a code
  * here only once the corresponding backend check exists.
  *
- * `LEGACY_ROLE_VIEW`/`LEGACY_ROLE_MANAGE` are the two coarse codes that
- * remain literally correct to check: `PermissionController` (Permission
- * Catalog screens) was out of scope for the granular sweep and still
- * checks these two directly, unlike `UserController`/`UserRoleController`/
- * `RoleController`/`RolePermissionController`, which now check the
- * granular codes below instead.
+ * `LEGACY_ROLE_VIEW`/`LEGACY_ROLE_MANAGE` are DEPRECATED and no longer checked by any backend endpoint
+ * (`PermissionController` now checks `asm.*` view-role / assign-permissions - QA-021). They stay defined only so existing
+ * roles that still carry them load; do not gate any UI on them.
  */
 export const PermissionCodes = {
   // Users (OTUA - Organization, Tenant and User Administration)
@@ -243,6 +240,10 @@ export const PermissionCodes = {
   NOTIF_SETTINGS_MANAGE: "notif.notification-settings.manage",
   NOTIF_DELIVERY_LOG_VIEW: "notif.delivery-log.view",
   NOTIF_DELIVERY_LOG_RETRY: "notif.delivery-log.retry",
+  // Scanning (V149): add, edit, switch and remove scanners. Granted to no role by default.
+  SCAN_SCANNERS_MANAGE: "scan.scanners.manage",
+  // Scan inbox (V150): see, download, file or discard the scanned files waiting there.
+  SCAN_INBOX_FILE: "scan.inbox.file",
 
   // Document Relationships (2.8) - editing a link reuses the create code;
   // view-graph is seeded but has no screen yet.

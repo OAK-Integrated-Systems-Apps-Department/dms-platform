@@ -166,7 +166,7 @@ export function UpdatePasswordPageContent() {
 
       {tokenStatus === "valid" && mutation.isSuccess && (
         <>
-          <div className="mb-3 flex justify-center lg:justify-start">
+          <div className="mb-3 flex justify-center">
             <CheckCircle2 size={32} className="text-primary" />
           </div>
           <AuthHeading
@@ -183,9 +183,7 @@ export function UpdatePasswordPageContent() {
         <>
           <AuthHeading
             title={
-              isNewUser
-                ? `Welcome to ${APP_NAME}`
-                : "Choose a new password"
+              isNewUser ? `Welcome to ${APP_NAME}` : "Choose a new password"
             }
             subtitle={
               isNewUser
@@ -285,21 +283,25 @@ export function UpdatePasswordPageContent() {
         </>
       )}
 
-      <a
-        href={ROUTES.LOGIN}
-        className="mt-6 flex items-center justify-center gap-[5px] text-[13px] font-semibold text-primary hover:underline lg:justify-start"
-      >
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2.5}
-          className="size-[13px]"
+      {/* Not on the set-password form or the success screen - the form has its own submit and the success
+          screen already has "Go to login". Kept for the checking / invalid-link states, where it is the way out. */}
+      {tokenStatus !== "valid" && (
+        <a
+          href={ROUTES.LOGIN}
+          className="mt-6 flex items-center justify-center gap-[5px] text-[13px] font-semibold text-primary hover:underline lg:justify-start"
         >
-          <polyline points="15 18 9 12 15 6" />
-        </svg>
-        Back to login
-      </a>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.5}
+            className="size-[13px]"
+          >
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+          Back to login
+        </a>
+      )}
     </AuthShell>
   )
 }

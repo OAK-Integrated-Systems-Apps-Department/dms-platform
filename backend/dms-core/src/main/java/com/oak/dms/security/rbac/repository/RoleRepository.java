@@ -34,6 +34,17 @@ public interface RoleRepository extends JpaRepository<Role, UUID> {
      */
     boolean existsByRoleNameAndDeletedFalse(String roleName);
 
+    /** Same name once legacy spellings (underscores, case) are read the canonical way. */
+    @Query("select count(r) > 0 from Role r where r.tenantId = :tenantId and r.deleted = false "
+            + "and upper(replace(r.roleName, '_', ' ')) = :name")
+    boolean existsByNormalizedNameInTenant(@Param("tenantId") UUID tenantId, @Param("name") String name);
+
+    @Query("select count(r) > 0 from Role r where r.tenantId = :tenantId and r.deleted = false "
+            + "and r.roleId <> :excludeId and upper(replace(r.roleName, '_', ' ')) = :name")
+    boolean existsByNormalizedNameInTenantExcluding(@Param("tenantId") UUID tenantId,
+                                                    @Param("name") String name,
+                                                    @Param("excludeId") UUID excludeId);
+
     @Query("select r from Role r where r.tenantId = :tenantId and r.deleted = false")
     Page<Role> findAllActiveByTenant(@Param("tenantId") UUID tenantId, Pageable pageable);
 
