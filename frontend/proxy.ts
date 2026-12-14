@@ -58,10 +58,12 @@ export function sessionGate(request: NextRequest) {
  * API_INTERNAL_URL (or the compose-provided DMS_CORE_INTERNAL_URL) when the frontend container reaches the backend by another name than the browser does.
  */
 const API_FOR_SERVER =
-  process.env.API_INTERNAL_URL ??
-  process.env.DMS_CORE_INTERNAL_URL ??
-  process.env.NEXT_PUBLIC_API_BASE_URL ??
-  "http://localhost:8080"
+  process.env.API_INTERNAL_URL ||
+  process.env.DMS_CORE_INTERNAL_URL ||
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+  // The compose service name, so the production bundle holds no localhost address. `bun dev` sets
+  // NEXT_PUBLIC_API_BASE_URL (or API_INTERNAL_URL) in .env.local.
+  "http://dms-core:8080"
 
 function noStore(response: NextResponse): NextResponse {
   response.headers.set("cache-control", "no-store")
