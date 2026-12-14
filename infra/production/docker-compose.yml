@@ -467,10 +467,16 @@ services:
       # X-Internal-Token both sides check. Both are secrets (secret-keys.txt).
       OCR_JOB_TOKEN_SECRET: ${OCR_JOB_TOKEN_SECRET:?OCR_JOB_TOKEN_SECRET is required}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN is required}
+      # Where the "Download the gateway" box in Administration > Scanners reads its installers (see the volume below).
+      SCAN_GATEWAY_ARTIFACTS_DIR: /opt/dms/gateway-artifacts
     ports:
       - "${PROXY_BIND_ADDRESS:-127.0.0.1}:8080:8080"
     volumes:
       - documents_data:/data
+      # Gateway release files (installers + gateway-manifest.json). Fill it on the server with
+      # backend/scan-gateway/fetch-release.sh gateway-vX.Y.Z <this folder>; empty is fine (nothing is offered until a
+      # file verifies against the manifest). GATEWAY_ARTIFACTS_HOST_DIR moves it elsewhere on the host.
+      - ${GATEWAY_ARTIFACTS_HOST_DIR:-./gateway-artifacts}:/opt/dms/gateway-artifacts:ro
     # Health: the image's own HEALTHCHECK (backend/Dockerfile, /actuator/health).
     depends_on:
       postgres:
