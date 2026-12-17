@@ -265,7 +265,7 @@ function FolderView({
   const bookmarks = useBookmarkToggle()
   const markInactive = useChangeStatus()
   const can = {
-    createFolder: !mine && hasPermission(PermissionCodes.DSC_FOLDERS_CREATE),
+    createFolder: hasPermission(PermissionCodes.DSC_FOLDERS_CREATE),
     renameMove: hasPermission(PermissionCodes.DSC_FOLDERS_RENAME_MOVE),
     deleteFolder: hasPermission(PermissionCodes.DSC_FOLDERS_DELETE),
     deleteDocuments: hasPermission(PermissionCodes.DOCM_DOCUMENTS_DELETE),
@@ -932,8 +932,8 @@ function FolderView({
             aria-hidden="true"
             className="mx-1.5 hidden h-5 w-px bg-border sm:block"
           />
-          {/* Folders live in Documents (the folder tree). `can.createFolder` is already false in My Documents. */}
-          {!mine && can.createFolder && canEditHere && !missing && (
+          {/* My Documents only. The folder is created at the top level and becomes a scan/upload destination. */}
+          {mine && can.createFolder && canEditHere && !missing && (
             <Button
               variant="ghost"
               size="sm"
