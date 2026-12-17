@@ -279,13 +279,42 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          tag="$(gh release list --limit 50 --json tagName --jq '[.[] | select(.tagName | startswith("gateway-v"))][0].tagName // empty' || true)"
-          if [ -z "$tag" ]; then
-            echo "::warning::no gateway-v* release found - the Scanners page will offer no gateway download"
+          # Uses curl + python3 (already needed by this job) and the GitHub REST API, not the gh CLI:
+          # the self-hosted runner has no gh, and a missing gh used to look like "no release found".
+          api="https://api.github.com/repos/$GH_REPO"
+          auth=(-H "Authorization: Bearer $GH_TOKEN" -H "X-GitHub-Api-Version: 2022-11-28")
+          tmp="$(mktemp -d)"
+          if ! curl -fsS --max-time 30 "${auth[@]}" -H "Accept: application/vnd.github+json" "$api/releases?per_page=50" -o "$tmp/releases.json"; then
+            echo "::warning::could not list the GitHub releases - nothing was published"
+            rm -rf "$tmp"
             exit 0
           fi
-          tmp="$(mktemp -d)"
-          if ! gh release download "$tag" --dir "$tmp" --pattern 'DMS-Gateway-*' --pattern 'gateway-manifest.json' --pattern 'SHA256SUMS' \
+          # first line: the newest published gateway-v* tag; then "<asset id> <name>" for the files we need
+          listing="$(python3 - "$tmp/releases.json" <<'PY'
+          import json, sys
+          rels = [r for r in json.load(open(sys.argv[1])) if r["tag_name"].startswith("gateway-v") and not r.get("draft")]
+          if rels:
+              r = rels[0]
+              print(r["tag_name"])
+              for a in r["assets"]:
+                  n = a["name"]
+                  if n.startswith("DMS-Gateway-") or n in ("gateway-manifest.json", "SHA256SUMS"):
+                      print("%s %s" % (a["id"], n))
+          PY
+          )"
+          tag="$(printf '%s\n' "$listing" | head -n 1)"
+          if [ -z "$tag" ]; then
+            echo "::warning::no gateway-v* release found - the Scanners page will offer no gateway download"
+            rm -rf "$tmp"
+            exit 0
+          fi
+          ok=1
+          while read -r id name; do
+            [ -n "$id" ] || continue
+            [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { ok=0; break; }
+            curl -fsSL --max-time 600 "${auth[@]}" -H "Accept: application/octet-stream" "$api/releases/assets/$id" -o "$tmp/$name" || { ok=0; break; }
+          done < <(printf '%s\n' "$listing" | tail -n +2)
+          if [ "$ok" != 1 ] || [ ! -f "$tmp/SHA256SUMS" ] || [ ! -f "$tmp/gateway-manifest.json" ] \
              || ! ( cd "$tmp" && sha256sum -c SHA256SUMS ); then
             echo "::warning::gateway release $tag could not be downloaded or verified - nothing was published"
             rm -rf "$tmp"
