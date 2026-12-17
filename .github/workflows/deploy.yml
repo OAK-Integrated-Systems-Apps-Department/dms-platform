@@ -322,12 +322,21 @@ jobs:
           fi
           ( cd "$tmp" && mkdir -p stage && cp DMS-Gateway-* SHA256SUMS stage/ && cp gateway-manifest.json stage/zz-gateway-manifest.json )
           # tar lists names in the order given: files first, the manifest last, renamed on the server
-          tar -czf - -C "$tmp/stage" $(cd "$tmp/stage" && ls | grep -v '^zz-gateway-manifest.json$') zz-gateway-manifest.json \
-          | ssh -F "$SSH_CONFIG" deploy-target "
-              set -e
-              d='$DEPLOY_PATH/infra/production/gateway-artifacts'
-              mkdir -p \"\$d\" && tar -xzf - -C \"\$d\" && mv -f \"\$d/zz-gateway-manifest.json\" \"\$d/gateway-manifest.json\"
-              chmod -R a+rX \"\$d\""
+          # Best effort, as documented above: if the server folder cannot be written (typically because Docker created it
+          # as root when the stack first started), warn with the one-time fix and carry on - never fail the deploy.
+          if ! ( set -o pipefail
+                 tar -czf - -C "$tmp/stage" $(cd "$tmp/stage" && ls | grep -v '^zz-gateway-manifest.json$') zz-gateway-manifest.json \
+                 | ssh -F "$SSH_CONFIG" deploy-target "
+                     set -e
+                     d='$DEPLOY_PATH/infra/production/gateway-artifacts'
+                     mkdir -p \"\$d\"
+                     [ -w \"\$d\" ] || { echo \"\$d is not writable by \$(id -un) (owner: \$(stat -c %U \"\$d\"))\" >&2; exit 77; }
+                     tar -xzf - -C \"\$d\" && mv -f \"\$d/zz-gateway-manifest.json\" \"\$d/gateway-manifest.json\"
+                     chmod -R a+rX \"\$d\" || true" ); then
+            echo "::warning::gateway release $tag could not be written to the server. One-time fix on the server: sudo chown -R $DEPLOY_USER $DEPLOY_PATH/infra/production/gateway-artifacts - then re-run this deploy"
+            rm -rf "$tmp"
+            exit 0
+          fi
           echo "Published $tag to the server's gateway-artifacts folder"
           rm -rf "$tmp"
 
