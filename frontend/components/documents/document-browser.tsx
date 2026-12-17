@@ -932,7 +932,8 @@ function FolderView({
             aria-hidden="true"
             className="mx-1.5 hidden h-5 w-px bg-border sm:block"
           />
-          {mine && can.createFolder && canEditHere && !missing && (
+          {/* Folders live in Documents (the folder tree). `can.createFolder` is already false in My Documents. */}
+          {!mine && can.createFolder && canEditHere && !missing && (
             <Button
               variant="ghost"
               size="sm"
