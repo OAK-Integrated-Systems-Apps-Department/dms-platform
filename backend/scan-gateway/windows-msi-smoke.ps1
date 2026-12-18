@@ -71,6 +71,7 @@ try {
     New-ItemProperty $runKey -Name $runName -Value "`"$exe`"" -PropertyType String -Force | Out-Null
     New-Item -ItemType Directory -Force $data | Out-Null
     Set-Content (Join-Path $data "keep-me.txt") "paired"
+    Set-Content (Join-Path $data "gateway.properties") "dms.url=http://127.0.0.1:9"   # the saved pairing
 
     # ---- upgrade over the top, gateway still running ---------------------------------------------------------------------
     $code = Msiexec "/i `"$UpgradeMsi`" /qn /l*v `"$work\upgrade.log`""
@@ -80,7 +81,7 @@ try {
     Check "upgrade: the installer stopped the running gateway (no locked files)" $gw.HasExited
     Check "upgrade: program is still installed, one Apps entry, shortcuts kept" ((Test-Path $exe) -and (AppsEntries).Count -eq 1 -and (Shortcuts).Count -eq 2) "apps=$((AppsEntries).Count) shortcuts=$((Shortcuts).Count)"
     Check "upgrade: the start-at-sign-in entry is kept" ([bool](RunEntry))
-    Check "upgrade: the pairing folder is untouched" (Test-Path (Join-Path $data "keep-me.txt"))
+    Check "upgrade: the pairing folder is untouched" ((Test-Path (Join-Path $data "keep-me.txt")) -and (Test-Path (Join-Path $data "gateway.properties")))
 
     # ---- uninstall ---------------------------------------------------------------------------------------------------------
     $gw2 = Start-Process $exe -WorkingDirectory $work -PassThru -RedirectStandardOutput (Join-Path $work "gw2.out") -RedirectStandardError (Join-Path $work "gw2.err"); $started += $gw2   # running again when the uninstall starts
@@ -93,7 +94,8 @@ try {
     Check "uninstall: program folder is gone" (-not (Test-Path $exe))
     Check "uninstall: the start-at-sign-in entry is removed" (-not (RunEntry))
     Check "uninstall: shortcuts and the Apps entry are gone" ((Shortcuts).Count -eq 0 -and (AppsEntries).Count -eq 0)
-    Check "uninstall: the pairing folder is preserved" (Test-Path (Join-Path $data "keep-me.txt"))
+    Check "uninstall: the saved pairing (gateway.properties) is deleted" (-not (Test-Path (Join-Path $data "gateway.properties")))
+    Check "uninstall: the rest of the data folder is kept" (Test-Path (Join-Path $data "keep-me.txt"))
 }
 finally {
     foreach ($p in $started) { try { if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force } } catch { } }
