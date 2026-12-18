@@ -117,7 +117,7 @@ export function instructionsFor(p: GatewayPackageDto): string[] {
         "Open iDocs Gateway from the Start menu (or the desktop shortcut). The pairing window opens.",
         PAIR,
         'Leave "Start automatically when I sign in" ticked: that is what makes it start by itself after a restart.',
-        "To upgrade, run a newer .msi: it replaces the old one and the gateway stays paired. To remove it, use Settings > Apps > iDocs Gateway > Uninstall; the pairing is kept in case you reinstall.",
+        "The gateway updates itself: when this iDocs has a newer version, the PC installs it by itself within a few hours (never during a scan) and stays paired. To upgrade by hand, run a newer .msi. To remove it, use Settings > Apps > iDocs Gateway > Uninstall; it asks you to confirm and also removes the pairing.",
         "Windows may warn that the publisher is unknown until the installer is signed; choose More info > Run anyway only for a file you downloaded from your own iDocs.",
       ]
     case "deb":

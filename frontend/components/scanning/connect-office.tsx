@@ -115,8 +115,8 @@ export function ConnectOffice({
       className="mb-4 flex flex-col gap-3 rounded-lg border border-primary/40 bg-primary/5 p-4"
     >
       <p className="text-[13px] text-muted-foreground">
-        On the PC, open the iDocs Gateway app and enter this address and
-        code. This page will confirm when it connects.
+        On the PC, open the iDocs Gateway app and enter this address and code.
+        This page will confirm when it connects.
       </p>
       <div className="flex flex-wrap items-center gap-4">
         <code className="rounded-btn bg-background px-4 py-2 text-[26px] font-semibold tracking-[0.2em]">

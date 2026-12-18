@@ -236,8 +236,8 @@ function NetworkWay({
               It is on a private network
             </span>
             <span className="block text-[12.5px] text-muted-foreground">
-              One small program (the gateway) on an always-on PC connects
-              out to DMS. Staff PCs need nothing.
+              One small program (the gateway) on an always-on PC connects out to
+              DMS. Staff PCs need nothing.
             </span>
           </span>
         </button>
@@ -408,13 +408,11 @@ function GatewaySetup({
   if (gateways.length === 0) {
     return (
       <div className="rounded-lg border border-border bg-card p-3">
-        <p className="text-[13.5px] font-medium">
-          No gateway is connected yet
-        </p>
+        <p className="text-[13.5px] font-medium">No gateway is connected yet</p>
         <p className="mt-1 mb-3 text-[12.5px] text-muted-foreground">
-          A scanner on a private network is reached through a gateway: a
-          small program on an always-on PC on that network. Set one up first -
-          you can come straight back here.
+          A scanner on a private network is reached through a gateway: a small
+          program on an always-on PC on that network. Set one up first - you can
+          come straight back here.
         </p>
         {canSetUp ? (
           <Button onClick={onSetUp}>
@@ -449,8 +447,8 @@ function GatewaySetup({
           ))}
         </select>
         <p className="mt-1 text-[12px] text-muted-foreground">
-          Scanners on the same network can all use this gateway - no need
-          to pair again.
+          Scanners on the same network can all use this gateway - no need to
+          pair again.
         </p>
         {gatewayId &&
           !gateways.find((g) => g.gatewayId === gatewayId)?.online && (
@@ -607,7 +605,7 @@ function UsbWay() {
         </li>
         <li>
           Then staff pick it in the normal Scan dialog from any PC. If a scanner
-          has no usable driver, use its Scan button with <em>scan-to-folder</em>
+          has no usable driver, use its Scan button with <em>scan to folder</em>
           , or upload the PDF in DMS.
         </li>
       </ol>

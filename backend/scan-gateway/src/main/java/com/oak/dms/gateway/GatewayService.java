@@ -68,6 +68,10 @@ public class GatewayService implements AutoCloseable {
         scheduler.scheduleWithFixedDelay(guard("claim", this::pollJobs), 1000, config.pollInterval.toMillis(), TimeUnit.MILLISECONDS);
         scheduler.scheduleWithFixedDelay(guard("checks", this::pollChecks), 1500, config.pollInterval.toMillis(), TimeUnit.MILLISECONDS);
         scheduler.scheduleWithFixedDelay(guard("upload", uploader::runPending), 2000, 2000, TimeUnit.MILLISECONDS);
+        if (SelfUpdater.enabled(config)) {
+            SelfUpdater updater = new SelfUpdater(client, busy::isEmpty, AppSupport.homeDir().resolve("updates"));
+            scheduler.scheduleWithFixedDelay(guard("update", updater::checkOnce), 2, 6 * 60, TimeUnit.MINUTES);
+        }
         watchers.forEach(FolderWatcher::start);
     }
 

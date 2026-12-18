@@ -97,6 +97,10 @@ public final class ScanDtos {
                                  boolean bundlesJava) {
     }
 
+    /** The newest installer this DMS holds for a gateway's system, offered to the gateway so it can update itself. */
+    public record GatewayUpdate(String version, String id, String sha256, long size) {
+    }
+
     /** What this DMS can hand out: {@code available} is false (and the list empty) when it has no gateway to give. */
     public record GatewayDownloads(String version, String javaRequired, boolean available, List<GatewayPackage> packages) {
     }
