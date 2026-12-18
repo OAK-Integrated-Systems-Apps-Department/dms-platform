@@ -247,7 +247,7 @@ public class ScanAdminService {
                 : gateway(request.gatewayId()); // 404 for a gateway of another organisation
         boolean moving = target != null && !target.getGatewayId().equals(fromGatewayId);
         if (moving && jobs.existsByScannerIdAndStatusIn(scannerId,
-                List.of(ScanJob.QUEUED, ScanJob.CLAIMED, ScanJob.SCANNING, ScanJob.UPLOADING))) {
+                List.of(ScanJob.QUEUED, ScanJob.CLAIMED, ScanJob.SCANNING, ScanJob.AWAITING, ScanJob.UPLOADING))) {
             throw ScanIntakeException.conflict("SCANNER_BUSY",
                     "A scan is in progress or waiting on this scanner. Move it once that has finished.");
         }

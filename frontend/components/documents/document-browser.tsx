@@ -357,10 +357,12 @@ function FolderView({
     queryFn: () =>
       fetchDocuments({
         folderId: related ? null : (current?.folderId ?? null),
-        // Top of My Documents: everything I own, wherever it is filed. Inside a folder, what it holds.
-        all: related !== null || (mine && !current),
-        // My Documents: everything I own at the top, whatever I can see inside a folder. Documents: only what is open
-        // to the organisation.
+        // Top of My Documents: only what I own that is not filed in a folder (a filed one is found by opening its
+        // folder, so it is not listed twice) - but a search from the top looks through everything I own. Inside a
+        // folder: what it holds.
+        all: related !== null || (mine && !current && query.trim() !== ""),
+        // My Documents: what I own at the top, whatever I can see inside a folder. Documents: only what is open to
+        // the organisation.
         ...(mine ? (current ? {} : { ownerId: me }) : { openOnly: true }),
         q: query,
         page: page - 1,

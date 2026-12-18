@@ -36,7 +36,7 @@ public interface ScanJobRepository extends JpaRepository<ScanJob, UUID> {
             where j.gateway_id = :gatewayId and j.tenant_id = :tenantId and j.status = 'queued'
               and s.enabled = true
               and not exists (select 1 from scan_jobs a where a.scanner_id = j.scanner_id
-                              and a.status in ('claimed','scanning','uploading'))
+                              and a.status in ('claimed','scanning','awaiting','uploading'))
             order by j.created_at
             limit 1 for update of j skip locked
             """, nativeQuery = true)
@@ -48,7 +48,7 @@ public interface ScanJobRepository extends JpaRepository<ScanJob, UUID> {
     boolean existsByScannerIdAndStatusIn(UUID scannerId, List<String> statuses);
 
     /** Lapsed leases - except uploads already ticketed, which ScanIntakeService.reconcilePending settles from the ticket. */
-    @Query("select j from ScanJob j where j.status in ('claimed','scanning','uploading') and j.leaseExpiresAt < :now "
+    @Query("select j from ScanJob j where j.status in ('claimed','scanning','awaiting','uploading') and j.leaseExpiresAt < :now "
             + "and j.scanResultId is null")
     List<ScanJob> findExpiredLeases(@Param("now") OffsetDateTime now);
 

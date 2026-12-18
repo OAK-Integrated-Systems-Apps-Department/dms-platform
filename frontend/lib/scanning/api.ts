@@ -15,6 +15,8 @@ export interface ScanCapabilities {
   colorModes?: string[]
   sources?: string[]
   duplex?: boolean
+  /** Can scan several pages into one document, one pass at a time (flatbed). */
+  multiPage?: boolean
 }
 
 export interface ScannerDto {
@@ -85,12 +87,16 @@ export interface ScanSettings {
   colorMode?: string
   source?: string
   duplex?: boolean
+  /** Scan several pages into one document: the scan waits after each page for the next one (flatbed scanners). */
+  multiPage?: boolean
 }
 
 export type ScanJobStatus =
   | "queued"
   | "claimed"
   | "scanning"
+  /** Multi-page: a page is in; waiting for the next page or "finish". */
+  | "awaiting"
   | "uploading"
   | "completed"
   | "failed"
@@ -110,6 +116,8 @@ export interface ScanJobDto {
   createdAt: string
   updatedAt: string
   completedAt: string | null
+  /** Pages scanned so far in a multi-page job. */
+  pageCount: number
 }
 
 export const TERMINAL_JOB_STATUSES: ScanJobStatus[] = [
@@ -148,6 +156,24 @@ export function fetchScanJob(jobId: string): Promise<ScanJobDto> {
     `${API_BASE_URL}/api/v1/scan-jobs/${jobId}`,
     undefined,
     "Could not load the scan."
+  )
+}
+
+/** A multi-page scan is waiting: scan another page. */
+export function scanNextPage(jobId: string): Promise<ScanJobDto> {
+  return apiFetchJson(
+    `${API_BASE_URL}/api/v1/scan-jobs/${jobId}/next-page`,
+    { method: "POST" },
+    "Could not start the next page."
+  )
+}
+
+/** A multi-page scan is waiting: no more pages - make the document. */
+export function finishScan(jobId: string): Promise<ScanJobDto> {
+  return apiFetchJson(
+    `${API_BASE_URL}/api/v1/scan-jobs/${jobId}/finish`,
+    { method: "POST" },
+    "Could not finish the scan."
   )
 }
 
