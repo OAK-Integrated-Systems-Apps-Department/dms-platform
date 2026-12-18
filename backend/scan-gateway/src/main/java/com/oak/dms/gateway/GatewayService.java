@@ -153,7 +153,7 @@ public class GatewayService implements AutoCloseable {
             }
             if ("connection".equals(check.kind())) {
                 Probe p = adapter.probe();
-                client.postCheckResult(check.checkId(), p.ok(), p.code(), p.message());
+                client.postCheckResult(check.checkId(), p.ok(), p.code(), p.message(), p.ok() ? adapter.capabilities() : null);
                 return;
             }
             Probe p = adapter.probe(); // a scan is pointless if the device cannot even be reached
@@ -175,7 +175,7 @@ public class GatewayService implements AutoCloseable {
                     }
                 }
                 if (o.isSuccess()) {
-                    client.postCheckResult(check.checkId(), true, null, "A test page was scanned successfully (it was not saved).");
+                    client.postCheckResult(check.checkId(), true, null, "A test page was scanned successfully (it was not saved).", adapter.capabilities());
                 } else {
                     client.postCheckResult(check.checkId(), false, o.errorCode == null ? "TEST_SCAN_FAILED" : o.errorCode,
                             o.message == null ? "The test scan did not complete." : o.message);

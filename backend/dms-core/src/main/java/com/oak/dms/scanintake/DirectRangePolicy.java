@@ -54,7 +54,7 @@ public class DirectRangePolicy {
         int b = (network >>> 16) & 255;
         boolean privateSpace = a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168);
         if (!privateSpace) {
-            throw ScanIntakeException.badRequest("RANGE_NOT_PRIVATE", "Only office network ranges (10.x, 172.16-31.x, 192.168.x) can be approved.");
+            throw ScanIntakeException.badRequest("RANGE_NOT_PRIVATE", "Only private network ranges (10.x, 172.16-31.x, 192.168.x) can be approved.");
         }
         return new Cidr(network, mask, (network >>> 24) + "." + ((network >>> 16) & 255) + "." + ((network >>> 8) & 255) + "." + (network & 255) + "/" + bits);
     }
@@ -117,7 +117,7 @@ public class DirectRangePolicy {
         if (!allows(tenantId, ip)) {
             throw ScanIntakeException.conflict("DIRECT_TARGET_NOT_APPROVED", "The server may not scan directly from " + ip
                     + ". Direct scanning is limited to the network ranges your platform administrator approved for your organisation;"
-                    + " use an office gateway for other networks.");
+                    + " use a gateway for other networks.");
         }
     }
 

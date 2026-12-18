@@ -242,7 +242,7 @@ function GatewaysPanel({
           <GatewayDownload />
         </div>
         <p className="mb-1 font-heading text-[14px] font-semibold">
-          2. Connect an office
+          2. Connect a gateway
         </p>
         <ConnectOffice
           gateways={gateways.data ?? []}
@@ -263,7 +263,7 @@ function GatewaysPanel({
             {gateways.data.length === 0 && (
               <li className="py-3 text-[13px] text-muted-foreground">
                 No gateway connected yet. Download one above, then use Connect
-                an office.
+                a gateway.
               </li>
             )}
             {gateways.data.map((g) => {
@@ -369,7 +369,7 @@ function GatewaysPanel({
                   value={label}
                   maxLength={120}
                   onChange={(e) => setLabel(e.target.value)}
-                  placeholder="Head office gateway"
+                  placeholder="Main gateway"
                 />
               </div>
               <div className="min-w-[160px]">

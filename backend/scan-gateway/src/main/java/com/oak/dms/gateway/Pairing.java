@@ -62,7 +62,7 @@ final class Pairing {
                     HttpResponse.BodyHandlers.ofString());
             JsonNode n = JSON.readTree(r.body().isBlank() ? "{}" : r.body());
             if (r.statusCode() == 200 && n.hasNonNull("key")) {
-                return new Result(n.path("gatewayId").asText(), n.path("label").asText("Office gateway"), n.get("key").asText());
+                return new Result(n.path("gatewayId").asText(), n.path("label").asText("Gateway"), n.get("key").asText());
             }
             if (r.statusCode() == 429) {
                 throw new PairingException("Too many wrong codes. Wait a few minutes and try again.");

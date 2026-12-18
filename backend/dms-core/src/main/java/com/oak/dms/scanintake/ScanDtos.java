@@ -82,7 +82,11 @@ public final class ScanDtos {
     public record ClaimedCheck(UUID checkId, String kind, String deviceKey, String deviceRef, String adapterType) {
     }
 
-    public record CheckResult(@NotBlank String state, @Size(max = 40) String errorCode, @Size(max = 500) String message) {
+    public record CheckResult(@NotBlank String state, @Size(max = 40) String errorCode, @Size(max = 500) String message,
+                              Map<String, Object> capabilities) {
+        public CheckResult(String state, String errorCode, String message) {
+            this(state, errorCode, message, null);
+        }
     }
 
     /**

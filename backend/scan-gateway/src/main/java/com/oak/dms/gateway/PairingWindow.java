@@ -30,7 +30,8 @@ final class PairingWindow {
 
     private static void build(Path dir, String presetUrl, CompletableFuture<Path> done, String currentUrl, Path existing) {
         boolean connected = currentUrl != null;
-        JFrame f = new JFrame("DMS Scan Gateway");
+        JFrame f = new JFrame("iDocs Gateway");
+        f.setResizable(false); // no maximize button: a small fixed window
         java.net.URL icon = PairingWindow.class.getResource("/app-icon.png");
         if (icon != null) {
             f.setIconImage(new ImageIcon(icon).getImage()); // the iDocs icon, not Java's cup
@@ -41,7 +42,7 @@ final class PairingWindow {
         code.setFont(code.getFont().deriveFont(Font.BOLD, 18f));
         JCheckBox auto = new JCheckBox("Start automatically when I sign in", true);
         JLabel status = new JLabel(" ");
-        JButton connect = new JButton(connected ? "Connect to this DMS" : "Connect");
+        JButton connect = new JButton(connected ? "Connect to this iDocs" : "Connect");
         JButton keep = new JButton("Keep current connection");
         JButton disconnect = new JButton("Disconnect this PC");
 
@@ -52,17 +53,17 @@ final class PairingWindow {
         c.anchor = GridBagConstraints.WEST;
         c.insets = new Insets(3, 0, 3, 0);
         c.fill = GridBagConstraints.HORIZONTAL;
-        JLabel title = new JLabel(connected ? "This PC is connected to DMS" : "Connect this PC to DMS");
+        JLabel title = new JLabel(connected ? "This PC is connected to iDocs" : "Connect this PC to iDocs");
         title.setFont(title.getFont().deriveFont(Font.BOLD, 16f));
         p.add(title, c);
         if (connected) {
             p.add(new JLabel("<html>Connected to <b>" + escape(currentUrl) + "</b>. The gateway keeps running in the background.<br><br>"
-                    + "To connect to a <b>different DMS</b>: in that DMS open <b>Scanners</b>, click <b>Connect an office</b>,<br>"
+                    + "To connect to a <b>different iDocs</b>: in that iDocs open <b>Scanners</b>, click <b>Connect a gateway</b>,<br>"
                     + "then type its address and the code here. Or click <b>Disconnect this PC</b> to start again with a new code.</html>"), c);
         } else {
-            p.add(new JLabel("<html>In DMS, open <b>Scanners</b> and click <b>Connect an office</b>.<br>Type the DMS address and the code it shows.</html>"), c);
+            p.add(new JLabel("<html>In iDocs, open <b>Scanners</b> and click <b>Connect a gateway</b>.<br>Type the iDocs address and the code it shows.</html>"), c);
         }
-        p.add(new JLabel("DMS address"), c);
+        p.add(new JLabel("iDocs address"), c);
         p.add(url, c);
         p.add(new JLabel("Pairing code"), c);
         p.add(code, c);
@@ -88,7 +89,7 @@ final class PairingWindow {
             String u = url.getText().strip();
             String k = code.getText().strip();
             if (u.isEmpty() || k.isEmpty()) {
-                status.setText("Enter the DMS address and the code.");
+                status.setText("Enter the iDocs address and the code.");
                 return;
             }
             boolean insecure = Pairing.isInsecure(u);
@@ -126,7 +127,7 @@ final class PairingWindow {
         });
         disconnect.addActionListener(e -> {
             if (JOptionPane.showConfirmDialog(f, "Disconnect this PC from " + currentUrl + "?\n"
-                    + "Scanning from this PC into DMS stops until you connect it again with a new code.",
+                    + "Scanning from this PC into iDocs stops until you connect it again with a new code.",
                     "Disconnect", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) {
                 return;
             }

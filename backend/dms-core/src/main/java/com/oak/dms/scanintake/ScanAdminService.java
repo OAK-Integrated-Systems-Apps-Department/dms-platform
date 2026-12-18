@@ -373,7 +373,7 @@ public class ScanAdminService {
         boolean privateRange = p[0] == 10 || (p[0] == 172 && p[1] >= 16 && p[1] <= 31) || (p[0] == 192 && p[1] == 168);
         if (!privateRange) {
             throw ScanIntakeException.badRequest("IP_NOT_PRIVATE",
-                    "Use the scanner's address on your office network (10.x.x.x, 172.16-31.x.x or 192.168.x.x).");
+                    "Use the scanner's address on your network (10.x.x.x, 172.16-31.x.x or 192.168.x.x).");
         }
         return p[0] + "." + p[1] + "." + p[2] + "." + p[3];
     }

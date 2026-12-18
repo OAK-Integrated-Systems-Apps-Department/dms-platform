@@ -157,7 +157,15 @@ public class DmsClient {
     }
 
     public void postCheckResult(String checkId, boolean passed, String errorCode, String message) {
+        postCheckResult(checkId, passed, errorCode, message, null);
+    }
+
+    /** @param capabilities what the device offers (multi-page, resolutions...), sent with a passed check so the DMS knows it */
+    public void postCheckResult(String checkId, boolean passed, String errorCode, String message, Map<String, Object> capabilities) {
         Map<String, Object> body = new LinkedHashMap<>();
+        if (passed && capabilities != null && !capabilities.isEmpty()) {
+            body.put("capabilities", capabilities);
+        }
         body.put("state", passed ? "passed" : "failed");
         if (errorCode != null) {
             body.put("errorCode", errorCode);

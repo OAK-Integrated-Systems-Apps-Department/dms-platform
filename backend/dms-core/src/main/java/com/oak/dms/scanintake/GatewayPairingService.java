@@ -107,7 +107,7 @@ public class GatewayPairingService {
     }
 
     private String freeLabel(UUID tenantId, String wanted) {
-        String base = blank(wanted) ? "Office gateway" : wanted.strip();
+        String base = blank(wanted) ? "iDocs gateway" : wanted.strip();
         String label = base;
         for (int n = 2; gateways.existsByTenantIdAndLabelIgnoreCase(tenantId, label); n++) {
             label = base + " " + n;
