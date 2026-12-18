@@ -155,6 +155,7 @@ function folder(id: string, myAccess: "view" | "edit" | "manage"): FolderDto {
     accessMode: "everyone",
     restricted: false,
     myAccess,
+    createdBy: null,
   }
 }
 

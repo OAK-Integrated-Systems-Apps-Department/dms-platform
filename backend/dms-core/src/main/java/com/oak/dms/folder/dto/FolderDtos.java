@@ -21,10 +21,11 @@ public final class FolderDtos {
      * @param accessMode the folder's own setting: inherit, everyone or restricted
      * @param restricted whether access is restricted, by this folder or an ancestor
      * @param myAccess   the caller's level here: view, edit or manage
+     * @param createdBy  who made the folder - My Documents lists the caller's own folders
      */
     public record FolderResponse(UUID folderId, UUID parentFolderId, String name, long documentCount,
                                  OffsetDateTime createdAt, OffsetDateTime updatedAt,
-                                 String accessMode, boolean restricted, String myAccess) {
+                                 String accessMode, boolean restricted, String myAccess, UUID createdBy) {
     }
 
     /**
@@ -89,8 +90,11 @@ public final class FolderDtos {
     public record FolderPathItem(UUID folderId, String name) {
     }
 
-    /** @param parentFolderId null for a top-level folder */
-    public record CreateFolderRequest(@NotBlank @Size(max = 255) String name, UUID parentFolderId) {
+    /**
+     * @param parentFolderId null for a top-level folder
+     * @param personal       made from My Documents: a top-level folder stays private to its creator until shared
+     */
+    public record CreateFolderRequest(@NotBlank @Size(max = 255) String name, UUID parentFolderId, Boolean personal) {
     }
 
     public record RenameFolderRequest(@NotBlank @Size(max = 255) String name) {

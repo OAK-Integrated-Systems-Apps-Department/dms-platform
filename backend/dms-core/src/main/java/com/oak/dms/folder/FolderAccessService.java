@@ -196,6 +196,27 @@ public class FolderAccessService {
         return getAccess(folderId);
     }
 
+    /**
+     * Makes a just-created top-level folder private to its creator (My Documents): restricted, with only the creator
+     * on the list, as a manager. It then stays out of the shared Documents area and nobody else sees it until the
+     * creator shares it from its Access setting. Runs in the creating transaction; the access generation trigger
+     * (V61) moves on its own, so cached folder views refresh.
+     */
+    @Transactional
+    public void makePrivateToCreator(Folder folder) {
+        UUID userId = TenantContext.getUserId();
+        folder.setAccessMode(FolderAccessMode.restricted);
+        folderRepository.save(folder);
+        accessRepository.save(FolderAccessEntry.builder()
+                .tenantId(folder.getTenantId())
+                .folderId(folder.getFolderId())
+                .principalType(FolderAccessEntry.PrincipalType.user)
+                .principalId(userId)
+                .accessLevel(FolderAccessLevel.manage)
+                .createdBy(userId)
+                .build());
+    }
+
     /** Users and roles matching {@code q}, for the access picker. */
     @Transactional(readOnly = true)
     public List<AccessPrincipal> searchPrincipals(String q) {

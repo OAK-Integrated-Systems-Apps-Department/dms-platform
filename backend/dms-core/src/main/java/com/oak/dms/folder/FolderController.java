@@ -79,7 +79,7 @@ public class FolderController {
     @PreAuthorize(CAN_CREATE)
     @Operation(summary = "Create a folder (top-level, or inside parentFolderId)")
     public ResponseEntity<FolderResponse> create(@Valid @RequestBody CreateFolderRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(folderService.create(request.name(), request.parentFolderId()));
+        return ResponseEntity.status(HttpStatus.CREATED).body(folderService.create(request.name(), request.parentFolderId(), Boolean.TRUE.equals(request.personal())));
     }
 
     @PatchMapping("/{folderId}")
