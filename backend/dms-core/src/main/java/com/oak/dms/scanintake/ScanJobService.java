@@ -83,7 +83,7 @@ public class ScanJobService {
                 .filter(Scanner::isEnabled).orElseThrow(() -> ScanIntakeException.notFound("Scanner"));
         ScanGateway gateway = gateways.findById(scanner.getGatewayId()).orElseThrow(() -> ScanIntakeException.notFound("Scanner"));
         if (!ScanAdminService.isOnline(gateway)) {
-            throw ScanIntakeException.conflict("SCANNER_OFFLINE", "The office gateway for this scanner is not connected right now.");
+            throw ScanIntakeException.conflict("SCANNER_OFFLINE", "The gateway for this scanner is not connected right now.");
         }
         if (gateway.isBuiltin()) {
             directRanges.require(tenantId, ScanAdminService.addressOf(scanner)); // a range revoked since it was added blocks scanning
@@ -327,7 +327,7 @@ public class ScanJobService {
             n++;
         }
         for (ScanJob job : jobs.findStaleQueued(now.minus(QUEUE_TIMEOUT))) {
-            finish(job, ScanJob.EXPIRED, "NO_GATEWAY", "No office gateway picked this scan up. Try again later.");
+            finish(job, ScanJob.EXPIRED, "NO_GATEWAY", "No gateway picked this scan up. Try again later.");
             jobs.save(job);
             n++;
         }

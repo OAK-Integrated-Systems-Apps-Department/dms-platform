@@ -79,11 +79,11 @@ export function ConnectOffice({
     return (
       <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-border p-4">
         <div className="min-w-[200px] flex-1">
-          <p className="text-[13.5px] font-medium">Connect an office</p>
+          <p className="text-[13.5px] font-medium">Connect a gateway</p>
           <p className="mb-2 text-[12.5px] text-muted-foreground">
             {pairing
               ? "That code expired. Create a new one."
-              : "Get a short code, type it into the DMS gateway app on the office PC, and it connects by itself."}
+              : "Get a short code, type it into the iDocs Gateway app on the PC, and it connects by itself."}
           </p>
           <Label htmlFor="co-label">Name (optional)</Label>
           <Input
@@ -91,7 +91,7 @@ export function ConnectOffice({
             value={label}
             maxLength={120}
             onChange={(e) => setLabel(e.target.value)}
-            placeholder="Branch office"
+            placeholder="Branch name"
           />
         </div>
         <Tip text={getTooltip("scanners.connectOffice")}>
@@ -101,7 +101,7 @@ export function ConnectOffice({
             ) : (
               <KeyRound />
             )}{" "}
-            Connect an office
+            Connect a gateway
           </Button>
         </Tip>
       </div>
@@ -115,8 +115,8 @@ export function ConnectOffice({
       className="mb-4 flex flex-col gap-3 rounded-lg border border-primary/40 bg-primary/5 p-4"
     >
       <p className="text-[13px] text-muted-foreground">
-        On the office PC, open the DMS gateway app and enter this address and
-        code. This page will confirm when it connects.
+        On the PC, open the iDocs Gateway app and enter this address and code.
+        This page will confirm when it connects.
       </p>
       <div className="flex flex-wrap items-center gap-4">
         <code className="rounded-btn bg-background px-4 py-2 text-[26px] font-semibold tracking-[0.2em]">

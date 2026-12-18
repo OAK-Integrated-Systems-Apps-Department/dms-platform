@@ -46,6 +46,8 @@ public final class GatewayConfig {
     public final Duration rescanInterval;
     public final Duration scanTimeout;
     public final boolean preferPdf;
+    /** Whether an installed (Windows .msi) gateway installs a newer version its DMS offers; {@code auto.update=false} turns it off. */
+    public final boolean autoUpdate;
     public final List<EsclScanner> esclScanners;
     public final List<UsbSpec> usbAdapters;
     public final List<WatchSpec> watches;
@@ -84,6 +86,7 @@ public final class GatewayConfig {
         this.rescanInterval = secs(p, "watch.rescan.seconds", 15, 1);
         this.scanTimeout = secs(p, "scan.timeout.seconds", 300, 1);
         this.preferPdf = Boolean.parseBoolean(p.getProperty("escl.prefer.pdf", "true"));
+        this.autoUpdate = Boolean.parseBoolean(p.getProperty("auto.update", "true"));
         if (Boolean.parseBoolean(p.getProperty("escl.discovery", "false"))) {
             throw new ConfigException("escl.discovery is not supported in this version: list scanners in escl.scanners");
         }

@@ -84,7 +84,7 @@ class GatewayPairingIT extends WorkflowApiSupport {
     @Test
     void twoGatewaysPairedWithTheSameNameGetDistinctLabels() throws Exception {
         for (int i = 0; i < 2; i++) {
-            assertThat(redeem(issue("Office gateway").get("code").asString(), "10.0.0.3").getStatus()).isEqualTo(200);
+            assertThat(redeem(issue("iDocs gateway").get("code").asString(), "10.0.0.3").getStatus()).isEqualTo(200);
         }
         assertThat(fx.count("select count(distinct label) from scan_gateways where tenant_id = ?", tenantId)).isEqualTo(2);
     }

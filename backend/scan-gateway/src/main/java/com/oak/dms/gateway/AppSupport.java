@@ -139,7 +139,7 @@ final class AppSupport {
                 // A per-user Run entry: needs no administrator rights (a scheduled task with a logon trigger does) and is the
                 // usual way for a program installed for one user to start when that user signs in.
                 Process p = new ProcessBuilder("reg", "add", RUN_KEY, "/v", RUN_VALUE, "/t", "REG_SZ", "/d",
-                        windowsTaskCommand(command), "/f").redirectErrorStream(true).start();
+                        windowsRunValueArg(command), "/f").redirectErrorStream(true).start();
                 String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).strip();
                 int code = p.waitFor();
                 if (code != 0) {
@@ -255,6 +255,14 @@ final class AppSupport {
     }
 
     // The file contents are built by plain functions so they can be tested on any OS.
+
+    /**
+     * The value as ONE argument for {@code reg add /d}: wrapped in quotes with the inner quotes escaped. Without this reg
+     * splits {@code "exe" "--background"} into two arguments and fails with "Invalid syntax".
+     */
+    static String windowsRunValueArg(java.util.List<String> command) {
+        return "\"" + windowsTaskCommand(command).replace("\"", "\\\"") + "\"";
+    }
 
     static String windowsTaskCommand(java.util.List<String> command) {
         return command.stream().map(c -> "\"" + c + "\"").collect(java.util.stream.Collectors.joining(" "));

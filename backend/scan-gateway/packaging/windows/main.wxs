@@ -58,7 +58,7 @@
 
     <!-- A clear message instead of a half-working install on 32-bit Windows or on Windows 7 and older. Windows 8.1 (6.3) and
          every Windows 10 and 11 build pass: the bundled Java 17 runtime needs 64-bit Windows 10 or newer. -->
-    <Condition Message="DMS Gateway needs 64-bit Windows 10 or Windows 11."><![CDATA[Installed OR VersionNT64 >= 603]]></Condition>
+    <Condition Message="iDocs Gateway needs 64-bit Windows 10 or Windows 11."><![CDATA[Installed OR VersionNT64 >= 603]]></Condition>
 
     <Upgrade Id="$(var.JpProductUpgradeCode)">
       <UpgradeVersion
@@ -91,25 +91,49 @@
       <ComponentGroupRef Id="FileAssociations"/>
     </Feature>
 
-    <CustomAction Id="JpStopGateway" Directory="TARGETDIR" Execute="deferred" Impersonate="yes" Return="ignore"
-                  ExeCommand="&quot;[System64Folder]taskkill.exe&quot; /F /T /IM DMS-Gateway.exe" />
-    <CustomAction Id="JpRemoveStartupEntry" Directory="TARGETDIR" Execute="deferred" Impersonate="yes" Return="ignore"
-                  ExeCommand="&quot;[System64Folder]reg.exe&quot; delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Run&quot; /v &quot;DMS Scan Gateway&quot; /f" />
-
-    <CustomAction Id="JpRemovePairing" Directory="TARGETDIR" Execute="deferred" Impersonate="yes" Return="ignore"
-                  ExeCommand="&quot;[System64Folder]cmd.exe&quot; /c del /f /q &quot;%LOCALAPPDATA%\DMS-Gateway-Data\gateway.properties*&quot;" />
-    <!-- OK / Cancel before an uninstall. Session.Message returns 2 (IDCANCEL) for Cancel; 0 when no dialog can be shown. -->
+    <!-- The three steps below used to start taskkill.exe, reg.exe and cmd.exe, and each flashed a black console window during
+         install and uninstall. They are small deferred scripts now (no console, nothing on screen); every step ignores errors. -->
+    <CustomAction Id="JpStopGateway" Script="jscript" Execute="deferred" Impersonate="yes" Return="ignore"><![CDATA[
+      try {
+        // Ends this user's iDocs Gateway.exe (or DMS-Gateway.exe of an older version) (the app and its helper) through WMI: no console program is started at all.
+        var procs = GetObject("winmgmts:\\\\.\\root\\cimv2").ExecQuery("SELECT * FROM Win32_Process WHERE Name = 'iDocs Gateway.exe' OR Name = 'DMS-Gateway.exe'");
+        var e = new Enumerator(procs);
+        for (; !e.atEnd(); e.moveNext()) { try { e.item().Terminate(); } catch (x) { } }
+      } catch (e) { }
+    ]]></CustomAction>
+    <CustomAction Id="JpRemoveStartupEntry" Script="jscript" Execute="deferred" Impersonate="yes" Return="ignore"><![CDATA[
+      try {
+        var sh = new ActiveXObject("WScript.Shell");
+        sh.RegDelete("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\DMS Scan Gateway");
+      } catch (e) { }
+    ]]></CustomAction>
+    <CustomAction Id="JpRemovePairing" Script="jscript" Execute="deferred" Impersonate="yes" Return="ignore"><![CDATA[
+      try {
+        var sh = new ActiveXObject("WScript.Shell");
+        var fso = new ActiveXObject("Scripting.FileSystemObject");
+        var dir = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") + "\\DMS-Gateway-Data\\";
+        var names = ["gateway.properties", "gateway.properties.old", "gateway.restart"];
+        for (var i = 0; i < names.length; i++) {
+          if (fso.FileExists(dir + names[i])) { fso.DeleteFile(dir + names[i], true); }
+        }
+      } catch (e) { }
+    ]]></CustomAction>
+    <!-- OK / Cancel before an uninstall. Sent as an ERROR-type message (0x01000000) because the basic UI that Settings > Apps uses shows those but not the plain "user" type. Session.Message returns 2 (IDCANCEL) for Cancel; 0 when no dialog can be shown. -->
     <CustomAction Id="JpConfirmRemove" Script="jscript" Execute="immediate" Return="check"><![CDATA[
       var ui = parseInt(Session.Property("UILevel"), 10);
       if (ui > 2) {
         var rec = Session.Installer.CreateRecord(0);
-        rec.StringData(0) = "Remove DMS Gateway from this PC?\n\nThis also disconnects this PC from DMS: the saved connection is deleted, " +
+        rec.StringData(0) = "Remove iDocs Gateway from this PC?\n\nThis also disconnects this PC from iDocs: the saved connection is deleted, " +
                             "and you will need a new pairing code if you install it again.\n\nClick OK to uninstall, or Cancel to keep it.";
-        var answer = Session.Message(0x03000000 + 1 + 32 + 256, rec);
+        var answer = Session.Message(0x01000000 + 1 + 32 + 256, rec);
+        var note = Session.Installer.CreateRecord(1);
+        note.StringData(0) = "JpConfirmRemove answer=[1] uilevel=" + ui;
+        note.IntegerData(1) = answer;
+        Session.Message(0x04000000, note); // into the install log
         if (answer == 2) { Session.Property("JP_REMOVE_CANCELLED") = "1"; }
       }
     ]]></CustomAction>
-    <CustomAction Id="JpRemoveCancelled" Error="Uninstall cancelled. DMS Gateway was left installed and connected." />
+    <CustomAction Id="JpRemoveCancelled" Error="Uninstall cancelled. iDocs Gateway was left installed and connected." />
 
     <CustomAction Id="JpSetARPINSTALLLOCATION" Property="ARPINSTALLLOCATION" Value="[INSTALLDIR]" />
     <CustomAction Id="JpSetARPCOMMENTS" Property="ARPCOMMENTS" Value="$(var.JpAppDescription)" />

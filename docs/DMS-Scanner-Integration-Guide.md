@@ -1,6 +1,6 @@
 # DMS scanner integration guide
 
-Implement all four intake paths in one release. A user can scan from the DMS web UI when a compatible scanner is registered with an office gateway. Staff can also send PDFs from a scanner panel or vendor application. Every path uses the existing Spring Boot document-ingestion service.
+Implement all four intake paths in one release. A user can scan from the DMS web UI when a compatible scanner is registered with a gateway. Staff can also send PDFs from a scanner panel or vendor application. Every path uses the existing Spring Boot document-ingestion service.
 
 ## Supported workflows
 
@@ -18,7 +18,7 @@ The web workflow is independent of the user's operating system. Direct scanner c
 ```mermaid
 flowchart TD
     UI["DMS web UI"] --> Core["Spring Boot dms-core"]
-    Gateway["Office gateway"] --> Core
+    Gateway["Gateway"] --> Core
     Gateway --> Network["eSCL scanner"]
     Gateway --> USB["USB scanner driver"]
     Panel["Scanner panel preset"] --> Drop["Watched folders"]
@@ -29,7 +29,7 @@ flowchart TD
 
 - **Next.js** lists scanners available to the user, submits scan jobs, displays progress, and opens the resulting document.
 - **Spring Boot dms-core** owns gateway registration, site and tenant access, folder mappings, jobs, and ingestion.
-- **Office gateway** runs on an always-on office machine and initiates HTTPS requests to DMS. It polls for jobs, controls the scanner locally, and watches inbound folders. Use a Java gateway for eSCL and file watching. Wrap the USB driver behind a local adapter, for example a .NET helper using NAPS2 SDK on a Windows gateway. Test native driver bitness and whether acquisition works under the service account. Use a logged-in workstation process for drivers that require a desktop session.
+- **Gateway** runs on an always-on office machine and initiates HTTPS requests to DMS. It polls for jobs, controls the scanner locally, and watches inbound folders. Use a Java gateway for eSCL and file watching. Wrap the USB driver behind a local adapter, for example a .NET helper using NAPS2 SDK on a Windows gateway. Test native driver bitness and whether acquisition works under the service account. Use a logged-in workstation process for drivers that require a desktop session.
 - **Existing ingestion** handles validation, antivirus, storage, audit, and OCR. Upload acceptance and OCR completion are separate milestones. Reuse existing metadata and classification requirements for every path.
 
 ## Data model
@@ -115,7 +115,7 @@ Client administrators set scanners up on **DMS → Scanners → Add scanner**; n
 | The scanner is... | Wizard route | What runs where |
 |---|---|---|
 | A network (eSCL/AirScan) scanner the DMS server can reach | *The DMS server can reach it* | The server's **built-in gateway** (a child process of dms-core) talks to the scanner. Nothing is installed. Needs an approved range (below). |
-| A network scanner on a private office network | *It is on a private office network* | One **office gateway** on an always-on office PC, connected **outbound** to DMS with a one-time **pairing code**. Further scanners on that network are added to the same gateway with no re-pairing. |
+| A network scanner on a private office network | *It is on a private office network* | One **gateway** on an always-on office PC, connected **outbound** to DMS with a one-time **pairing code**. Further scanners on that network are added to the same gateway with no re-pairing. |
 | USB / legacy | USB or older scanner | An office gateway on the PC the scanner is plugged into, with a helper configured there (`usb.<id>.*` in its settings). The Scanners page reports `DRIVER_MISSING` when the helper is not installed. |
 | A scanner panel with scan-to-folder | The scanner's own Scan button | Gateway watches the folder; the admin maps it to a DMS folder and document type under *Scan-to-folder*. The source shows its **last upload result**. |
 | A vendor app | The scanner maker's app | Same watcher. If the app cannot export to a folder, staff use **Upload PDF** in the DMS folder. |
@@ -142,7 +142,7 @@ The DMS server may only talk to scanners inside networks that **both** the deplo
 1. **Deployment ceiling** - environment variable `SCAN_DIRECT_APPROVED_RANGES` (property `dms.scanintake.direct-approved-ranges`), comma-separated private CIDRs, each `/16` or narrower. Empty (default) = direct scanning is off for this installation.
 2. **Per organisation and site** - a platform administrator sets `PUT /api/v1/platform/tenants/{tenantId}/scan-direct-ranges` with `{"ranges":[{"cidr":"192.168.1.0/24","siteLabel":"Colombo"}]}`. Tenant administrators cannot change this.
 
-A target must be inside both. It is re-checked when a scanner is added or moved, when a check is requested and when a scan starts, so revoking a range takes effect at once. Scanners reached through an office gateway are not subject to this (the gateway, not the server, makes the connection; it still accepts only private IPv4 eSCL addresses).
+A target must be inside both. It is re-checked when a scanner is added or moved, when a check is requested and when a scan starts, so revoking a range takes effect at once. Scanners reached through a gateway are not subject to this (the gateway, not the server, makes the connection; it still accepts only private IPv4 eSCL addresses).
 
 ### Onboarding a client
 
@@ -154,7 +154,7 @@ A target must be inside both. It is re-checked when a scanner is added or moved,
 
 **Client with a private LAN (cloud-hosted DMS)**
 
-1. *Client admin:* Administration → Scanners → **Gateways**: download the package for the always-on office PC (it includes its own Java), start it, then click **Connect an office** and type the address and code it shows into the gateway window.
+1. *Client admin:* Administration → Scanners → **Gateways**: download the package for the always-on office PC (it includes its own Java), start it, then click **Connect a gateway** and type the address and code it shows into the gateway window.
 2. Scanners → **Add scanner** → network scanner → *private office network* → pick that gateway → name + IP → run the checks. Each further scanner repeats only this step.
 3. Staff PCs need nothing.
 
@@ -187,7 +187,7 @@ Limitations to tell clients: the gateway PC must be on and signed in for the Win
 An administrator never goes to GitHub and never installs Java. In DMS:
 
 1. **Administration → Scanners** (`/admin/scanning`) → **Gateways** panel → **1. Download the gateway**. This is the **only** place gateways are downloaded or paired; the Add scanner wizard just sends you here (see below). It shows the version, one row per operating system with its size, a SHA-256 checksum (with the command to check it), a *Recommended for this computer* badge for the browser's own system, and step-by-step instructions for each file. Who: tenant administrators only - the panel, the download API, pairing, key rotation and removal all use the same rule. Holding `scan.scanners.manage` alone does not show the panel or allow the download (such a person can still add scanners to an existing gateway and is told to ask an administrator to set one up). **Check for updates** re-reads the published version.
-2. **2. Connect an office** creates the 10-minute, single-use pairing code. Enter the DMS address and the code in the gateway window. The Gateways list shows the new gateway, its status (online within about a minute), the version and system it reports, and **Update available** when a newer release is on this DMS.
+2. **2. Connect a gateway** creates the 10-minute, single-use pairing code. Enter the DMS address and the code in the gateway window. The Gateways list shows the new gateway, its status (online within about a minute), the version and system it reports, and **Update available** when a newer release is on this DMS.
 3. **3. Your gateways** lists each gateway of your organisation only: online/offline (or *Revoked*), operating system, version, last contact, the scanners that use it and *Update available*. Per gateway: **Allowed / Revoked** switch (asks for confirmation; the key stops working at once and nothing is deleted), **New key** (confirms; the old key stops at once), **Remove** (confirms; refused for a gateway that has scanned documents - revoke it instead). *Other ways to connect (advanced)* holds the one-file Windows installer and registering by key.
 4. Add scanners by IP under that gateway (no further pairing).
 
@@ -217,13 +217,15 @@ Clients install the gateway from the native installer for their system, download
 | macOS, Intel | `.pkg` (`-macos-x64`) | open it, or `sudo installer -pkg <file> -target /` | administrator password | LaunchAgent at sign-in, set when you pair |
 | macOS, Apple silicon | `.pkg` (`-macos-arm64`) | as above | administrator password | as above |
 
-**Pairing.** Start *DMS Gateway* from the Start menu / applications menu / Applications; its window asks for the DMS address and the 8-character code from **Connect an office**, and has *Start automatically when I sign in* ticked. The installers cannot open that window themselves: they are built with `jpackage`, which has no run-after-install step, and a Linux package installs as root with no desktop to show it on. The first launch opens it. Opening *DMS Gateway* again on a PC that is already connected shows a window saying which DMS it is connected to, with **Connect to this DMS** (new address + code) and **Keep current connection**; connecting to a different DMS stops the running copy and starts the new connection, so a PC never gets stuck on an old pairing. Sign-in start-up runs quietly (`--background`) and shows no window. With no screen (a server): `DMS-Gateway --pair CODE --url https://dms.example.com --autostart` (pairs, registers the sign-in entry, then keeps running as the gateway), using the launcher the package installed (`dpkg -L dms-gateway` / `rpm -ql dms-gateway`; expected under `/opt/DMS-Gateway/bin/` - **unconfirmed** until CI has run).
+**Pairing.** Start *iDocs Gateway* from the Start menu / applications menu / Applications; its window asks for the DMS address and the 8-character code from **Connect a gateway**, and has *Start automatically when I sign in* ticked. The installers cannot open that window themselves: they are built with `jpackage`, which has no run-after-install step, and a Linux package installs as root with no desktop to show it on. The first launch opens it. Opening *DMS Gateway* again on a PC that is already connected shows a window saying which DMS it is connected to, with **Connect to this DMS** (new address + code) and **Keep current connection**; connecting to a different DMS stops the running copy and starts the new connection, so a PC never gets stuck on an old pairing. Sign-in start-up runs quietly (`--background`) and shows no window. With no screen (a server): `DMS-Gateway --pair CODE --url https://dms.example.com --autostart` (pairs, registers the sign-in entry, then keeps running as the gateway), using the launcher the package installed (`dpkg -L dms-gateway` / `rpm -ql dms-gateway`; expected under `/opt/DMS-Gateway/bin/` - **unconfirmed** until CI has run).
+
+**Installer wizard (Windows).** The `.msi` is the usual wizard: Welcome, Licence agreement, Install folder, Install, Finish, each with Back / Next / Cancel. The licence page (text in `backend/scan-gateway/packaging/windows/license.rtf`; replace it with your legal text): tick "I accept the terms in the License Agreement" and click Next, or Cancel to stop. A silent install (`/qn`) accepts it automatically.
 
 **Upgrade.** Install the newer package over the old one (`.msi` upgrades in place through a fixed upgrade code, stops a running gateway first and keeps the start-at-sign-in entry; after an upgrade start the gateway from the Start menu or sign in again; `apt`/`dnf` replace the package; a newer `.pkg` replaces the app). The pairing key and settings live in the user's own folder (`%LOCALAPPDATA%\DMS-Gateway-Data` on Windows, `~/.dms-gateway` elsewhere; owner-only), never inside the installation, so an upgrade or a reinstall stays paired. The Windows `.msi` is the one exception on uninstall: it asks OK / Cancel and then deletes `gateway.properties` (the saved connection) so a reinstall asks for a new code; logs and the spool folder stay. An upgrade keeps the pairing.
 
 **Settings file precedence.** The installed program uses only its own data folder (`%LOCALAPPDATA%\DMS-Gateway-Data`, `~/.dms-gateway`); it never reads a `gateway.properties` from whatever folder it was launched in. A plain `java -jar` run (developers) uses a file named on the command line or in `GATEWAY_CONFIG`, then a saved pairing, and only if neither exists a `gateway.properties` in the current folder, as before.
 
-**Uninstall.** First run `DMS-Gateway --remove-autostart` as the user who paired it (removes the sign-in entry and nothing else), then remove the package: Windows *Settings → Apps → DMS-Gateway*; `sudo apt remove dms-gateway`; `sudo dnf remove dms-gateway`; macOS: drag *DMS-Gateway* from Applications to the Bin (a `.pkg` has no uninstaller). To forget the pairing too, delete that data folder and remove the gateway in DMS (Gateways → Remove, or Revoke to keep its history). **Linux and macOS start-up entries:** a package cannot safely edit every user's home folder, so the entries (systemd user unit, desktop autostart file, LaunchAgent) all run a small script, `~/.dms-gateway/start-gateway.sh`. While the program is installed it starts it; once the package has been removed it deletes only that user's own entries and the script (never the pairing in the same folder) and exits quietly, at that user's next sign-in. `--remove-autostart` does the same at once. Until that sign-in the leftover entries are inert. A running gateway is not stopped by `apt`/`dnf`/macOS and keeps running until the user signs out. **This behaviour is unit-tested (the script is executed against a missing and a present program) but has not yet been exercised on a real Linux or macOS machine.**
+**Uninstall.** First run `DMS-Gateway --remove-autostart` as the user who paired it (removes the sign-in entry and nothing else), then remove the package: Windows *Settings → Apps → iDocs Gateway*; `sudo apt remove dms-gateway`; `sudo dnf remove dms-gateway`; macOS: drag *DMS-Gateway* from Applications to the Bin (a `.pkg` has no uninstaller). To forget the pairing too, delete that data folder and remove the gateway in DMS (Gateways → Remove, or Revoke to keep its history). **Linux and macOS start-up entries:** a package cannot safely edit every user's home folder, so the entries (systemd user unit, desktop autostart file, LaunchAgent) all run a small script, `~/.dms-gateway/start-gateway.sh`. While the program is installed it starts it; once the package has been removed it deletes only that user's own entries and the script (never the pairing in the same folder) and exits quietly, at that user's next sign-in. `--remove-autostart` does the same at once. Until that sign-in the leftover entries are inert. A running gateway is not stopped by `apt`/`dnf`/macOS and keeps running until the user signs out. **This behaviour is unit-tested (the script is executed against a missing and a present program) but has not yet been exercised on a real Linux or macOS machine.**
 
 **Code signing - owner action needed.** None of the installers is signed today.
 

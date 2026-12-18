@@ -8,7 +8,7 @@
                               runners have it). Installs for the signed-in user (no administrator needed), adds Start-menu
                               and desktop shortcuts, and a newer .msi upgrades an older one in place. Uninstalling stops the gateway and removes its sign-in
                               startup entry (a custom main.wxs in packaging\windows); the pairing is kept.
-  -Type app-image             a plain folder with DMS-Gateway.exe, ONLY for trying the program on a developer PC where WiX
+  -Type app-image             a plain folder with "iDocs Gateway.exe", ONLY for trying the program on a developer PC where WiX
                               is missing. It is never published or offered to clients.
   Run from backend\scan-gateway after `mvn package`. The result is written to target\package.
   The installer is NOT code-signed: Windows SmartScreen will warn until it is signed with the organisation's certificate.
@@ -41,17 +41,19 @@ New-Item -ItemType Directory $in, $out | Out-Null
 Copy-Item $jar $in
 
 $args = @(
-    "--type", $Type, "--name", "DMS-Gateway", "--app-version", $appVersion,
+    "--type", $Type, "--name", "iDocs Gateway", "--app-version", $appVersion,
     "--input", $in, "--main-jar", "scan-gateway.jar", "--main-class", "com.oak.dms.gateway.GatewayMain",
     # what `jdeps` reports for the gateway, plus the TLS curves HTTPS needs
     "--add-modules", "java.base,java.desktop,java.naming,java.net.http,java.sql,jdk.crypto.ec",
-    "--vendor", "OAK DMS", "--description", "DMS office scan gateway", "--dest", $out
+    "--vendor", "OAK iDocs", "--description", "iDocs scan gateway", "--dest", $out
 )
 if ($Type -eq "msi") {
     # packaging\windows\main.wxs = jpackage's template + "stop the gateway and remove its start-at-sign-in entry on uninstall"
     $args += @("--resource-dir", (Join-Path $PSScriptRoot "packaging\windows"))
     $args += @("--icon", (Join-Path $PSScriptRoot "packaging\icons\DMS-Gateway.ico")) # the iDocs icon on the .exe, Start menu and desktop shortcuts
-    $args += @("--win-per-user-install", "--win-menu", "--win-menu-group", "DMS", "--win-shortcut",
+    $args += @("--license-file", (Join-Path $PSScriptRoot "packaging\windows\license.rtf")) # the "I accept the terms" page of the installer
+    $args += @("--win-dir-chooser") # with the licence page this gives the usual wizard: Welcome > Licence > Folder > Install > Finish, each with Back / Next / Cancel
+    $args += @("--win-per-user-install", "--win-menu", "--win-menu-group", "iDocs", "--win-shortcut",
         "--win-upgrade-uuid", "5b1f3c1e-6a3e-4a7e-9b0e-3f2f6d2a8c11") # a fixed id lets a newer MSI upgrade an older one
 }
 & $JPackage @args

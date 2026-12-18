@@ -63,7 +63,7 @@ public class BuiltInGatewayService {
         if (!directRanges.isAvailable(tenantId)) {
             throw ScanIntakeException.conflict("DIRECT_NOT_APPROVED", directRanges.deploymentApproves()
                     ? "Direct scanning is not approved for your organisation. Ask your platform administrator to approve the network your scanners are on."
-                    : "This installation has no network approved for direct scanning. Use an office gateway instead.");
+                    : "This installation has no network approved for direct scanning. Use a gateway instead.");
         }
         byte[] jar = program.bytes(); // fails first, with a clear message, when this build has no gateway program
         GatewayCredentials.Issued credential = GatewayCredentials.issue();
