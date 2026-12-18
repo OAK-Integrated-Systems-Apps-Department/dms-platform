@@ -113,7 +113,13 @@ final class AppSupport {
 
     /** Registers the gateway to start when the user signs in. Returns false if it could not (the app says so). */
     static boolean installAutostart() {
-        return installAutostart(launcherCommand());
+        java.util.List<String> command = launcherCommand();
+        if (command.isEmpty()) {
+            return installAutostart(command);
+        }
+        java.util.List<String> background = new java.util.ArrayList<>(command);
+        background.add("--background"); // started by sign-in: run quietly, no window
+        return installAutostart(background);
     }
 
     private static final org.slf4j.Logger LOG = LoggerFactory.getLogger(AppSupport.class);

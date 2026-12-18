@@ -50,6 +50,7 @@ $args = @(
 if ($Type -eq "msi") {
     # packaging\windows\main.wxs = jpackage's template + "stop the gateway and remove its start-at-sign-in entry on uninstall"
     $args += @("--resource-dir", (Join-Path $PSScriptRoot "packaging\windows"))
+    $args += @("--icon", (Join-Path $PSScriptRoot "packaging\icons\DMS-Gateway.ico")) # the iDocs icon on the .exe, Start menu and desktop shortcuts
     $args += @("--win-per-user-install", "--win-menu", "--win-menu-group", "DMS", "--win-shortcut",
         "--win-upgrade-uuid", "5b1f3c1e-6a3e-4a7e-9b0e-3f2f6d2a8c11") # a fixed id lets a newer MSI upgrade an older one
 }
