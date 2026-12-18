@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  DMS Gateway: jpackage's own main.wxs (JDK 17) plus two actions that run only when the program is REMOVED:
+  DMS Gateway: jpackage's own main.wxs (JDK 17) plus four actions that run only when the program is REMOVED:
     1. JpStopGateway          - stops a running DMS-Gateway.exe of this user so its files are not locked
                                 (uninstall, and the removal of the old version during an upgrade).
     2. JpRemoveStartupEntry   - deletes the "start when I sign in" entry the gateway registers at pairing time.
                                 NOT run during an upgrade (UPGRADINGPRODUCTCODE is set), so an upgrade keeps it.
-  The pairing in %LOCALAPPDATA%\DMS-Gateway-Data is deliberately left alone.
+    3. JpConfirmRemove        - an OK / Cancel question before an uninstall (never during an upgrade, never when silent).
+                                Cancel stops the uninstall (JpRemoveCancelled) and nothing is removed.
+    4. JpRemovePairing        - on uninstall only, deletes the saved connection (gateway.properties in
+                                %LOCALAPPDATA%\DMS-Gateway-Data) so a reinstall asks for a new code. Logs and the
+                                spool folder are left; an upgrade keeps the pairing.
   Used through the jpackage resource-dir option (packaging\windows); everything else is unchanged from the JDK template.
 -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
@@ -92,6 +96,21 @@
     <CustomAction Id="JpRemoveStartupEntry" Directory="TARGETDIR" Execute="deferred" Impersonate="yes" Return="ignore"
                   ExeCommand="&quot;[System64Folder]reg.exe&quot; delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Run&quot; /v &quot;DMS Scan Gateway&quot; /f" />
 
+    <CustomAction Id="JpRemovePairing" Directory="TARGETDIR" Execute="deferred" Impersonate="yes" Return="ignore"
+                  ExeCommand="&quot;[System64Folder]cmd.exe&quot; /c del /f /q &quot;%LOCALAPPDATA%\DMS-Gateway-Data\gateway.properties*&quot;" />
+    <!-- OK / Cancel before an uninstall. Session.Message returns 2 (IDCANCEL) for Cancel; 0 when no dialog can be shown. -->
+    <CustomAction Id="JpConfirmRemove" Script="jscript" Execute="immediate" Return="check"><![CDATA[
+      var ui = parseInt(Session.Property("UILevel"), 10);
+      if (ui > 2) {
+        var rec = Session.Installer.CreateRecord(0);
+        rec.StringData(0) = "Remove DMS Gateway from this PC?\n\nThis also disconnects this PC from DMS: the saved connection is deleted, " +
+                            "and you will need a new pairing code if you install it again.\n\nClick OK to uninstall, or Cancel to keep it.";
+        var answer = Session.Message(0x03000000 + 1 + 32 + 256, rec);
+        if (answer == 2) { Session.Property("JP_REMOVE_CANCELLED") = "1"; }
+      }
+    ]]></CustomAction>
+    <CustomAction Id="JpRemoveCancelled" Error="Uninstall cancelled. DMS Gateway was left installed and connected." />
+
     <CustomAction Id="JpSetARPINSTALLLOCATION" Property="ARPINSTALLLOCATION" Value="[INSTALLDIR]" />
     <CustomAction Id="JpSetARPCOMMENTS" Property="ARPCOMMENTS" Value="$(var.JpAppDescription)" />
     <CustomAction Id="JpSetARPCONTACT" Property="ARPCONTACT" Value="$(var.JpAppVendor)" />
@@ -137,9 +156,12 @@
       <?ifndef JpAllowDowngrades ?>
       <Custom Action="JpDisallowDowngrade" After="FindRelatedProducts">JP_DOWNGRADABLE_FOUND</Custom>
       <?endif?>
+      <Custom Action="JpConfirmRemove" After="FindRelatedProducts">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+      <Custom Action="JpRemoveCancelled" After="JpConfirmRemove">JP_REMOVE_CANCELLED = "1"</Custom>
       <RemoveExistingProducts Before="CostInitialize"/>
       <Custom Action="JpStopGateway" Before="RemoveFiles">REMOVE="ALL"</Custom>
       <Custom Action="JpRemoveStartupEntry" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+      <Custom Action="JpRemovePairing" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
     </InstallExecuteSequence>
 
   </Product>
