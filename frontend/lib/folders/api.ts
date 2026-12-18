@@ -19,6 +19,8 @@ export interface FolderDto {
   restricted: boolean
   /** What the caller may do here. */
   myAccess: FolderAccessLevel
+  /** Who made the folder - My Documents lists the caller's own folders. */
+  createdBy: string | null
 }
 
 export type FolderAccessMode = "inherit" | "everyone" | "restricted"
@@ -132,16 +134,21 @@ export async function fetchSharedFolders(): Promise<FolderDto[]> {
   )
 }
 
+/**
+ * `personal`: made from My Documents - a top-level folder stays private to its creator (shown in My Documents, not in
+ * the shared Documents area) until they share it. Below a parent it just inherits the parent's access.
+ */
 export async function createFolder(
   name: string,
-  parentFolderId: string | null
+  parentFolderId: string | null,
+  personal = false
 ): Promise<FolderDto> {
   return apiFetchJson(
     BASE,
     {
       method: "POST",
       headers: JSON_HEADERS,
-      body: JSON.stringify({ name, parentFolderId }),
+      body: JSON.stringify({ name, parentFolderId, personal }),
     },
     "Could not create the folder."
   )

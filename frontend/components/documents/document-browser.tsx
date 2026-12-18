@@ -339,7 +339,7 @@ function FolderView({
   const [scanOpen, setScanOpen] = useState(false)
   const folderInputRef = useRef<HTMLInputElement | null>(null)
 
-  const current = !mine && folderId ? folders.byId.get(folderId) : undefined
+  const current = folderId ? folders.byId.get(folderId) : undefined
   // The top level is open to everyone; inside a folder, the caller's own level applies.
   const canEditHere = hasAccess(current?.myAccess, "edit")
   const documents = useQuery({
@@ -356,10 +356,12 @@ function FolderView({
     enabled: !mine || Boolean(me),
     queryFn: () =>
       fetchDocuments({
-        folderId: mine || related ? null : (current?.folderId ?? null),
-        all: mine || related !== null,
-        // My Documents: everything I own, wherever it is filed. Documents: only what is open to the organisation.
-        ...(mine ? { ownerId: me } : { openOnly: true }),
+        folderId: related ? null : (current?.folderId ?? null),
+        // Top of My Documents: everything I own, wherever it is filed. Inside a folder, what it holds.
+        all: related !== null || (mine && !current),
+        // My Documents: everything I own at the top, whatever I can see inside a folder. Documents: only what is open
+        // to the organisation.
+        ...(mine ? (current ? {} : { ownerId: me }) : { openOnly: true }),
         q: query,
         page: page - 1,
         size: PAGE_SIZE,
@@ -823,7 +825,23 @@ function FolderView({
   ) {
     trail.unshift(node)
   }
-  const children = mine ? [] : current ? current.children : folders.roots
+  // Documents lists only folders open to the organisation; My Documents the caller's own (private until shared), with
+  // folders others shared with them on the Shared with me page.
+  const children = current
+    ? mine
+      ? current.children
+      : current.children.filter((c) => !c.restricted)
+    : mine
+      ? [...folders.byId.values()]
+          .filter(
+            (f) =>
+              Boolean(me) &&
+              f.createdBy === me &&
+              (!f.parentFolderId ||
+                folders.byId.get(f.parentFolderId)?.createdBy !== me)
+          )
+          .sort((a, b) => a.name.localeCompare(b.name))
+      : folders.roots.filter((r) => !r.restricted)
   const folderQuery = query.trim().toLowerCase()
   const shownFolders = folderQuery
     ? children.filter((c) => c.name.toLowerCase().includes(folderQuery))
@@ -932,7 +950,7 @@ function FolderView({
             aria-hidden="true"
             className="mx-1.5 hidden h-5 w-px bg-border sm:block"
           />
-          {/* My Documents only. The folder is created at the top level and becomes a scan/upload destination. */}
+          {/* My Documents only. A top-level folder is private to its creator until shared, and becomes a scan/upload destination. */}
           {mine && can.createFolder && canEditHere && !missing && (
             <Button
               variant="ghost"
@@ -1274,7 +1292,7 @@ function FolderView({
           confirmLabel="Create folder"
           onSubmit={(name) =>
             attempt(
-              () => createFolder(name, current?.folderId ?? null),
+              () => createFolder(name, current?.folderId ?? null, mine),
               `Created "${name}".`,
               "Could not create the folder."
             )

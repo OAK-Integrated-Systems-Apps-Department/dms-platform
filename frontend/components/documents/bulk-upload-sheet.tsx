@@ -285,7 +285,7 @@ export function BulkUploadSheet({
           )?.folderId
           if (!id) {
             try {
-              id = (await createFolder(name, parent)).folderId
+              id = (await createFolder(name, parent, parent === null)).folderId
               created = true
             } catch (error) {
               failure = `Could not create the folder "${name}": ${friendlyMessage(error, "unknown error")}`
