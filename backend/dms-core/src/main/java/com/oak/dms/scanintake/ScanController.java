@@ -53,6 +53,20 @@ public class ScanController {
         return jobs.get(jobId);
     }
 
+    @PostMapping("/scan-jobs/{jobId}/next-page")
+    @PreAuthorize(CAN_UPLOAD)
+    @Operation(summary = "A multi-page scan is waiting: scan another page")
+    public JobResponse nextPage(@PathVariable UUID jobId) {
+        return jobs.requestNextPage(jobId);
+    }
+
+    @PostMapping("/scan-jobs/{jobId}/finish")
+    @PreAuthorize(CAN_UPLOAD)
+    @Operation(summary = "A multi-page scan is waiting: no more pages, make the document")
+    public JobResponse finish(@PathVariable UUID jobId) {
+        return jobs.requestFinish(jobId);
+    }
+
     @PostMapping("/scan-jobs/{jobId}/cancel")
     @PreAuthorize(CAN_UPLOAD)
     @Operation(summary = "Cancel a queued scan now, or ask the gateway to stop one in progress")

@@ -47,6 +47,7 @@ public class EsclAdapter implements ScannerAdapter {
             m.put("colorModes", colorModes);
             m.put("sources", sources);
             m.put("duplex", duplex);
+            m.put("multiPage", jpeg); // pages come back as images and are joined into one PDF by the gateway
             return m;
         }
     }
@@ -162,6 +163,25 @@ public class EsclAdapter implements ScannerAdapter {
 
     @Override
     public ScanOutcome scan(ScanSettings s, CancelSignal cancel, LeaseRenewer lease) {
+        return scanInternal(s, cancel, lease, false);
+    }
+
+    @Override
+    public boolean supportsMultiPage() {
+        try {
+            return capabilitiesOrThrow().jpeg();
+        } catch (IOException e) {
+            return caps != null && caps.jpeg();
+        }
+    }
+
+    @Override
+    public ScanOutcome scanPages(ScanSettings s, CancelSignal cancel, LeaseRenewer lease) {
+        return scanInternal(s, cancel, lease, true);
+    }
+
+    /** @param pagesOnly one pass of a multi-page job: always JPEG, and the page files are returned instead of a PDF */
+    private ScanOutcome scanInternal(ScanSettings s, CancelSignal cancel, LeaseRenewer lease, boolean pagesOnly) {
         Caps c;
         try {
             c = capabilitiesOrThrow();
@@ -172,7 +192,7 @@ public class EsclAdapter implements ScannerAdapter {
         if (invalid != null) {
             return ScanOutcome.failure("UNSUPPORTED_SETTING", invalid);
         }
-        boolean usePdf = c.pdf() && (preferPdf || !c.jpeg());
+        boolean usePdf = !pagesOnly && c.pdf() && (preferPdf || !c.jpeg());
         if (!usePdf && !c.jpeg()) {
             return ScanOutcome.failure("UNSUPPORTED_FORMAT", "The scanner offers neither PDF nor JPEG output.");
         }
@@ -235,6 +255,16 @@ public class EsclAdapter implements ScannerAdapter {
             if (pages.isEmpty()) {
                 return ScanOutcome.failure("NO_PAGES", "The scanner returned no pages. Check that paper is loaded.");
             }
+            if (pagesOnly) {
+                for (Path p : pages) {
+                    if (!isJpeg(p)) {
+                        return ScanOutcome.failure("UNSUPPORTED_FORMAT", "The scanner returned a page in a format the gateway cannot use.");
+                    }
+                }
+                List<Path> kept = new ArrayList<>(pages);
+                pages.clear(); // handed to the caller: the cleanup below must not delete them
+                return ScanOutcome.pages(kept);
+            }
             out = Files.createTempFile(scratch, "scan-", ".pdf");
             ScanOutcome assembled = assemble(pages, s.resolution(), out);
             if (!assembled.isSuccess()) {
@@ -294,6 +324,13 @@ public class EsclAdapter implements ScannerAdapter {
             return failure(reason != null ? reason : "DEVICE_BUSY");
         }
         return null;
+    }
+
+    private static boolean isJpeg(Path p) throws IOException {
+        try (var in = Files.newInputStream(p)) {
+            byte[] head = in.readNBytes(3);
+            return head.length >= 3 && (head[0] & 0xFF) == 0xFF && (head[1] & 0xFF) == 0xD8;
+        }
     }
 
     private ScanOutcome assemble(List<Path> pages, int dpi, Path out) throws IOException {

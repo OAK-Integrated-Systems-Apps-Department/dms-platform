@@ -36,6 +36,9 @@ class FakeDms implements AutoCloseable {
         volatile boolean expireLease;
         volatile String status = "claimed";
         volatile String errorCode;
+        /** Multi-page: pages the gateway reported holding, and the person's answer to hand over on its next report. */
+        volatile int pages;
+        volatile String command;
     }
 
     record Forced(int status, String body) {
@@ -165,12 +168,26 @@ class FakeDms implements AutoCloseable {
                 return;
             }
             String st = body.path("status").asText();
-            if (!st.equals("scanning")) {
+            if (!st.equals("scanning") && !st.equals("awaiting")) {
                 j.active = false;
             }
             j.status = st;
             j.errorCode = body.path("errorCode").asText(null);
-            json(ex, 200, Map.of("status", st, "cancelRequested", j.cancelRequested, "leaseExpiresAt", "2099-01-01T00:00:00Z"));
+            Map<String, Object> reply = new java.util.LinkedHashMap<>();
+            reply.put("cancelRequested", j.cancelRequested);
+            reply.put("leaseExpiresAt", "2099-01-01T00:00:00Z");
+            if (st.equals("awaiting")) {
+                j.pages = body.path("pages").asInt(0);
+                String command = j.command;
+                if (command != null) {
+                    j.command = null;
+                    j.status = "scanning"; // the DMS moves a job on once the answer is collected
+                    st = "scanning";
+                    reply.put("command", command);
+                }
+            }
+            reply.put("status", st);
+            json(ex, 200, reply);
         } else if (p.length == 3 && p[0].equals("jobs") && p[2].equals("document")) {
             document(ex, "job:" + p[1], jobs.get(p[1]));
         } else if (p.length == 3 && p[0].equals("sources") && p[2].equals("documents")) {

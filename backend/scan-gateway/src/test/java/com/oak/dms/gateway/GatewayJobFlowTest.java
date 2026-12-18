@@ -84,6 +84,49 @@ class GatewayJobFlowTest {
         assertThat(escl.deleted).isTrue();
     }
 
+    static final Map<String, Object> MULTI = Map.of("resolution", 300, "colorMode", "color", "source", "platen", "duplex", false,
+            "multiPage", true);
+
+    @Test
+    void heartbeatOffersMultiPageWhenTheScannerCanReturnImages() throws Exception {
+        service(new Properties());
+        svc.heartbeat();
+        assertThat(dms.heartbeats.get(0).path("scanners").get(0).path("capabilities").path("multiPage").asBoolean()).isTrue();
+    }
+
+    @Test
+    void multiPageJobWaitsForEachPageThenFilesOneDocument() throws Exception {
+        escl.pageCount = 1; // a flatbed: one sheet per pass
+        service(new Properties());
+        FakeDms.Job j = job(MULTI);
+        svc.pollJobs();
+        T.await("first page held", () -> "awaiting".equals(j.status) && j.pages == 1);
+        assertThat(dms.documents).isEmpty(); // nothing is filed while pages are still coming
+        j.command = "next";
+        T.await("second page held", () -> "awaiting".equals(j.status) && j.pages == 2);
+        j.command = "next";
+        T.await("third page held", () -> "awaiting".equals(j.status) && j.pages == 3);
+        j.command = "finish";
+        T.await("document", () -> dms.documents.size() == 1);
+        T.await("job completed", () -> "completed".equals(j.status));
+        String text = new String(dms.documents.get(0).bytes(), StandardCharsets.ISO_8859_1);
+        assertThat(text).startsWith("%PDF-").contains("/Count 3").contains("%%EOF");
+        T.await("spool empty", () -> T.files(tmp.resolve("spool/processing"), ".pdf") == 0);
+    }
+
+    @Test
+    void cancellingAWaitingMultiPageJobKeepsNothing() throws Exception {
+        escl.pageCount = 1;
+        service(new Properties());
+        FakeDms.Job j = job(MULTI);
+        svc.pollJobs();
+        T.await("first page held", () -> "awaiting".equals(j.status) && j.pages == 1);
+        j.cancelRequested = true;
+        T.await("job cancelled", () -> "cancelled".equals(j.status));
+        assertThat(dms.documents).isEmpty();
+        assertThat(T.files(tmp.resolve("spool/processing"), ".pdf")).isZero();
+    }
+
     @Test
     void pageFormatIsDetectedByContentNotByWhatWasRequested() throws Exception {
         escl.pdfSupported = true; // adapter asks for PDF, the fake still serves JPEG pages

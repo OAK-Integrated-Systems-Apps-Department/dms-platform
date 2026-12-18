@@ -42,7 +42,9 @@ public class ScanJobService {
     static final Duration QUEUE_TIMEOUT = Duration.ofMinutes(30);
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() { };
-    private static final Set<String> REPORTABLE = Set.of(ScanJob.SCANNING, ScanJob.FAILED, ScanJob.CANCELLED);
+    private static final Set<String> REPORTABLE = Set.of(ScanJob.SCANNING, ScanJob.AWAITING, ScanJob.FAILED, ScanJob.CANCELLED);
+    /** Pages one multi-page document may hold - a runaway job must not fill the gateway's disk. */
+    static final int MAX_PAGES = 200;
 
     private final ScanJobRepository jobs;
     private final ScannerRepository scanners;
@@ -206,12 +208,69 @@ public class ScanJobService {
             finish(job, ScanJob.FAILED, request.errorCode(), request.errorMessage());
         } else if (ScanJob.CANCELLED.equals(request.status())) {
             finish(job, ScanJob.CANCELLED, null, "Cancelled.");
+        } else if (ScanJob.AWAITING.equals(request.status())) {
+            return awaiting(job, request);
         } else {
-            job.setStatus(ScanJob.SCANNING);
+            // a late "scanning" renewal must not pull a job that is waiting for the next page out of its wait
+            if (!ScanJob.AWAITING.equals(job.getStatus())) {
+                job.setStatus(ScanJob.SCANNING);
+            }
             renew(job);
         }
         jobs.save(job);
-        return new JobStatusResponse(job.getStatus(), job.isCancelRequested(), job.getLeaseExpiresAt());
+        return new JobStatusResponse(job.getStatus(), job.isCancelRequested(), job.getLeaseExpiresAt(), null);
+    }
+
+    /**
+     * A multi-page job's wait: the gateway reports it holds {@code pages} pages and polls here. When the person has
+     * answered, the answer is handed over exactly once and the job moves on - back to scanning for the next page, or
+     * on to the upload of the finished document.
+     */
+    private JobStatusResponse awaiting(ScanJob job, JobStatusRequest request) {
+        String command = job.getPendingCommand();
+        if (request.pages() != null && request.pages() >= 0) {
+            job.setPageCount(request.pages());
+        }
+        if (command != null) {
+            job.setPendingCommand(null);
+            job.setStatus(ScanJob.SCANNING);
+        } else {
+            job.setStatus(ScanJob.AWAITING);
+        }
+        renew(job);
+        jobs.save(job);
+        return new JobStatusResponse(job.getStatus(), job.isCancelRequested(), job.getLeaseExpiresAt(), command);
+    }
+
+    /** The person's answer to a multi-page job that is waiting: scan another page. */
+    @Transactional
+    public JobResponse requestNextPage(UUID jobId) {
+        ScanJob job = awaitingJob(jobId);
+        if (job.getPageCount() >= MAX_PAGES) {
+            throw ScanIntakeException.conflict("TOO_MANY_PAGES", "A document can hold at most " + MAX_PAGES + " scanned pages. Finish it.");
+        }
+        job.setPendingCommand("next");
+        job.setUpdatedAt(OffsetDateTime.now());
+        return toResponse(jobs.save(job));
+    }
+
+    /** The person's answer to a multi-page job that is waiting: no more pages - make the document. */
+    @Transactional
+    public JobResponse requestFinish(UUID jobId) {
+        ScanJob job = awaitingJob(jobId);
+        job.setPendingCommand("finish");
+        job.setUpdatedAt(OffsetDateTime.now());
+        return toResponse(jobs.save(job));
+    }
+
+    private ScanJob awaitingJob(UUID jobId) {
+        ScanJob job = jobs.lockByJobIdAndTenantId(jobId, TenantContext.getTenantId())
+                .filter(j -> j.getRequesterId().equals(TenantContext.getUserId()))
+                .orElseThrow(() -> ScanIntakeException.notFound("Scan job"));
+        if (!ScanJob.AWAITING.equals(job.getStatus()) || job.getPendingCommand() != null) {
+            throw ScanIntakeException.conflict("JOB_NOT_AWAITING", "This scan is not waiting for a page right now.");
+        }
+        return job;
     }
 
     /**
@@ -286,6 +345,9 @@ public class ScanJobService {
     /** Settings must be among what the device advertised; an absent capability list means no restriction on that setting. */
     Map<String, Object> validated(Map<String, Object> requested, Map<String, Object> capabilities) {
         Map<String, Object> settings = new LinkedHashMap<>(requested == null ? Map.of() : requested);
+        if (Boolean.TRUE.equals(settings.get("multiPage")) && !Boolean.TRUE.equals(capabilities.get("multiPage"))) {
+            throw ScanIntakeException.badRequest("SETTING_UNSUPPORTED", "This scanner cannot scan several pages into one document.");
+        }
         check(settings, capabilities, "resolution", "resolutions");
         check(settings, capabilities, "colorMode", "colorModes");
         check(settings, capabilities, "source", "sources");
@@ -293,7 +355,7 @@ public class ScanJobService {
             throw ScanIntakeException.badRequest("SETTING_UNSUPPORTED", "This scanner cannot scan both sides.");
         }
         for (String key : settings.keySet()) {
-            if (!Set.of("resolution", "colorMode", "source", "duplex").contains(key)) {
+            if (!Set.of("resolution", "colorMode", "source", "duplex", "multiPage").contains(key)) {
                 throw ScanIntakeException.badRequest("SETTING_UNKNOWN", "Unknown scan setting \"" + key + "\".");
             }
         }
@@ -312,7 +374,7 @@ public class ScanJobService {
     JobResponse toResponse(ScanJob j) {
         return new JobResponse(j.getJobId(), j.getScannerId(), j.getFolderId(), j.getTitle(), j.getStatus(),
                 j.isCancelRequested(), j.getDocumentId(), j.getErrorCode(), j.getErrorMessage(), j.getCreatedAt(),
-                j.getUpdatedAt(), j.getCompletedAt());
+                j.getUpdatedAt(), j.getCompletedAt(), j.getPageCount());
     }
 
     private String write(Map<String, Object> map) {
