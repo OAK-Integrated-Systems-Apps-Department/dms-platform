@@ -141,6 +141,16 @@ public class FolderService {
 
     @Transactional
     public FolderResponse create(String name, UUID parentFolderId) {
+        return create(name, parentFolderId, false);
+    }
+
+    /**
+     * @param personal a top-level folder made from My Documents: private to its creator until they share it, so it
+     *                 shows in My Documents and not in the shared Documents area. Ignored below a parent, where the
+     *                 folder simply inherits the parent's access.
+     */
+    @Transactional
+    public FolderResponse create(String name, UUID parentFolderId, boolean personal) {
         UUID tenantId = TenantContext.getTenantId();
         String clean = validName(name);
         lockTree(tenantId); // before the parent is read: it must still be live when the folder is inserted
@@ -157,6 +167,9 @@ public class FolderService {
                 .folderName(clean)
                 .createdBy(TenantContext.getUserId())
                 .build());
+        if (personal && parentFolderId == null) {
+            access.makePrivateToCreator(saved);
+        }
         audit(AuditActionCatalog.FOLDER_CREATED, saved, null);
         return toResponse(saved, 0, access.forCaller());
     }
@@ -349,6 +362,6 @@ public class FolderService {
     private static FolderResponse toResponse(Folder f, long documentCount, FolderAccessView view) {
         return new FolderResponse(f.getFolderId(), f.getParentFolderId(), f.getFolderName(), documentCount,
                 f.getCreatedAt(), f.getUpdatedAt(), f.getAccessMode().name(), view.restricted(f.getFolderId()),
-                view.level(f.getFolderId()).name());
+                view.level(f.getFolderId()).name(), f.getCreatedBy());
     }
 }
