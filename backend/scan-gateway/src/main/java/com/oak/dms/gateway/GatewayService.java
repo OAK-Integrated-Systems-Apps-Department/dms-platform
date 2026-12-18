@@ -68,6 +68,10 @@ public class GatewayService implements AutoCloseable {
         scheduler.scheduleWithFixedDelay(guard("claim", this::pollJobs), 1000, config.pollInterval.toMillis(), TimeUnit.MILLISECONDS);
         scheduler.scheduleWithFixedDelay(guard("checks", this::pollChecks), 1500, config.pollInterval.toMillis(), TimeUnit.MILLISECONDS);
         scheduler.scheduleWithFixedDelay(guard("upload", uploader::runPending), 2000, 2000, TimeUnit.MILLISECONDS);
+        if (SelfUpdater.enabled(config)) {
+            SelfUpdater updater = new SelfUpdater(client, busy::isEmpty, AppSupport.homeDir().resolve("updates"));
+            scheduler.scheduleWithFixedDelay(guard("update", updater::checkOnce), 2, 6 * 60, TimeUnit.MINUTES);
+        }
         watchers.forEach(FolderWatcher::start);
     }
 
@@ -153,7 +157,7 @@ public class GatewayService implements AutoCloseable {
             }
             if ("connection".equals(check.kind())) {
                 Probe p = adapter.probe();
-                client.postCheckResult(check.checkId(), p.ok(), p.code(), p.message());
+                client.postCheckResult(check.checkId(), p.ok(), p.code(), p.message(), p.ok() ? adapter.capabilities() : null);
                 return;
             }
             Probe p = adapter.probe(); // a scan is pointless if the device cannot even be reached
@@ -175,7 +179,7 @@ public class GatewayService implements AutoCloseable {
                     }
                 }
                 if (o.isSuccess()) {
-                    client.postCheckResult(check.checkId(), true, null, "A test page was scanned successfully (it was not saved).");
+                    client.postCheckResult(check.checkId(), true, null, "A test page was scanned successfully (it was not saved).", adapter.capabilities());
                 } else {
                     client.postCheckResult(check.checkId(), false, o.errorCode == null ? "TEST_SCAN_FAILED" : o.errorCode,
                             o.message == null ? "The test scan did not complete." : o.message);

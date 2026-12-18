@@ -106,24 +106,24 @@ export function recommended(
 }
 
 const PAIR =
-  "In DMS (Administration > Scanners > Gateways) click Connect an office to get a pairing code, then enter the DMS address and the code in the gateway window. The gateway shows as Online on that page within a minute."
+  "In iDocs (Administration > Scanners > Gateways) click Connect a gateway to get a pairing code, then enter the iDocs address and the code in the iDocs Gateway window. The gateway shows as Online on that page within a minute."
 
 /** What to do with a downloaded installer, in the order to do it: install, pair, and later remove. */
 export function instructionsFor(p: GatewayPackageDto): string[] {
   switch (p.kind) {
     case "msi":
       return [
-        "Run the downloaded .msi on the always-on office PC. It installs for the signed-in user, so no administrator is needed, and it includes Java.",
-        "Open DMS Gateway from the Start menu (or the desktop shortcut). The pairing window opens.",
+        "Run the downloaded .msi on the always-on PC. It installs for the signed-in user, so no administrator is needed, and it includes Java.",
+        "Open iDocs Gateway from the Start menu (or the desktop shortcut). The pairing window opens.",
         PAIR,
         'Leave "Start automatically when I sign in" ticked: that is what makes it start by itself after a restart.',
-        "To upgrade, run a newer .msi: it replaces the old one and the gateway stays paired. To remove it, use Settings > Apps > DMS-Gateway > Uninstall; the pairing is kept in case you reinstall.",
-        "Windows may warn that the publisher is unknown until the installer is signed; choose More info > Run anyway only for a file you downloaded from your own DMS.",
+        "The gateway updates itself: when this iDocs has a newer version, the PC installs it by itself within a few hours (never during a scan) and stays paired. To upgrade by hand, run a newer .msi. To remove it, use Settings > Apps > iDocs Gateway > Uninstall; it asks you to confirm and also removes the pairing.",
+        "Windows may warn that the publisher is unknown until the installer is signed; choose More info > Run anyway only for a file you downloaded from your own iDocs.",
       ]
     case "deb":
       return [
         "Install it with administrator rights: sudo apt install ./<downloaded file>.deb . Java is included.",
-        "Open DMS Gateway from the applications menu. The pairing window opens. On a PC with no screen run: /opt/DMS-Gateway/bin/DMS-Gateway --pair CODE --url https://your-dms --autostart (dpkg -L dms-gateway shows the exact path).",
+        "Open iDocs Gateway from the applications menu. The pairing window opens. On a PC with no screen run: /opt/DMS-Gateway/bin/DMS-Gateway --pair CODE --url https://your-dms --autostart (dpkg -L dms-gateway shows the exact path).",
         PAIR,
         'Leave "Start automatically when I sign in" ticked so it starts after a restart.',
         "To upgrade, install a newer .deb the same way: the gateway stays paired. To remove it, first run DMS-Gateway --remove-autostart as the user who paired it, then sudo apt remove dms-gateway.",
@@ -131,7 +131,7 @@ export function instructionsFor(p: GatewayPackageDto): string[] {
     case "rpm":
       return [
         "Install it with administrator rights: sudo dnf install ./<downloaded file>.rpm . Java is included.",
-        "Open DMS Gateway from the applications menu. The pairing window opens. On a PC with no screen run: /opt/DMS-Gateway/bin/DMS-Gateway --pair CODE --url https://your-dms --autostart (rpm -ql dms-gateway shows the exact path).",
+        "Open iDocs Gateway from the applications menu. The pairing window opens. On a PC with no screen run: /opt/DMS-Gateway/bin/DMS-Gateway --pair CODE --url https://your-dms --autostart (rpm -ql dms-gateway shows the exact path).",
         PAIR,
         'Leave "Start automatically when I sign in" ticked so it starts after a restart.',
         "To upgrade, install a newer .rpm the same way: the gateway stays paired. To remove it, first run DMS-Gateway --remove-autostart as the user who paired it, then sudo dnf remove dms-gateway.",
@@ -139,11 +139,11 @@ export function instructionsFor(p: GatewayPackageDto): string[] {
     case "pkg":
       return [
         `Open the downloaded .pkg and follow the installer (it asks for an administrator password). This is the ${p.arch === "arm64" ? "Apple silicon (M1 and newer)" : "Intel"} build; check Apple menu > About This Mac if unsure. Java is included.`,
-        "Open DMS Gateway from Applications. The pairing window opens.",
+        "Open iDocs Gateway from Applications. The pairing window opens.",
         PAIR,
         'Leave "Start automatically when I sign in" ticked so it starts after a restart.',
         "To upgrade, open a newer .pkg: the gateway stays paired. To remove it, first run DMS-Gateway --remove-autostart (inside the app's Contents/MacOS folder), then drag the app from Applications to the Bin.",
-        "macOS may say the developer cannot be verified until the package is signed and notarised; use System Settings > Privacy & Security > Open Anyway only for a file you downloaded from your own DMS.",
+        "macOS may say the developer cannot be verified until the package is signed and notarised; use System Settings > Privacy & Security > Open Anyway only for a file you downloaded from your own iDocs.",
       ]
     default:
       return [

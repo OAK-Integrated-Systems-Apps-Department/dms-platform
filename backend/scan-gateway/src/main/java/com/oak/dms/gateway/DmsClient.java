@@ -57,6 +57,10 @@ public class DmsClient {
         }
     }
 
+    /** The installer this DMS holds for this gateway's system. */
+    public record UpdateOffer(String version, String id, String sha256, long size) {
+    }
+
     public enum UploadState {
         /** 201 or 200: the DMS has the file. */
         ACCEPTED,
@@ -157,7 +161,15 @@ public class DmsClient {
     }
 
     public void postCheckResult(String checkId, boolean passed, String errorCode, String message) {
+        postCheckResult(checkId, passed, errorCode, message, null);
+    }
+
+    /** @param capabilities what the device offers (multi-page, resolutions...), sent with a passed check so the DMS knows it */
+    public void postCheckResult(String checkId, boolean passed, String errorCode, String message, Map<String, Object> capabilities) {
         Map<String, Object> body = new LinkedHashMap<>();
+        if (passed && capabilities != null && !capabilities.isEmpty()) {
+            body.put("capabilities", capabilities);
+        }
         body.put("state", passed ? "passed" : "failed");
         if (errorCode != null) {
             body.put("errorCode", errorCode);
@@ -194,6 +206,46 @@ public class DmsClient {
         JsonNode n = parse(r.body());
         return new StatusReply(n.path("status").asText(), n.path("cancelRequested").asBoolean(false), n.path("leaseExpiresAt").asText(null),
                 n.hasNonNull("command") ? n.path("command").asText() : null);
+    }
+
+    // ---- self-update ---------------------------------------------------------------------------------------------
+
+    /** The newest installer the DMS holds for {@code os}/{@code arch}, or empty when it has none (or cannot be asked now). */
+    public Optional<UpdateOffer> latestInstaller(String os, String arch) {
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(base + "/update?os=" + os + "&arch=" + arch)).timeout(requestTimeout)
+                    .header("X-Gateway-Key", key).header("Accept", "application/json").GET().build();
+            HttpResponse<String> r = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (r.statusCode() != 200) {
+                return Optional.empty();
+            }
+            JsonNode n = parse(r.body());
+            if (n.path("id").asText("").isBlank() || n.path("sha256").asText("").isBlank()) {
+                return Optional.empty();
+            }
+            return Optional.of(new UpdateOffer(n.path("version").asText(null), n.path("id").asText(), n.path("sha256").asText(),
+                    n.path("size").asLong(-1)));
+        } catch (IOException e) {
+            return Optional.empty();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return Optional.empty();
+        }
+    }
+
+    /** Saves the installer to {@code dest}; false when the download did not complete. The caller checks the checksum. */
+    public boolean downloadInstaller(String id, Path dest) {
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(base + "/update/file/" + java.net.URLEncoder.encode(id, StandardCharsets.UTF_8)))
+                    .timeout(Duration.ofMinutes(15)).header("X-Gateway-Key", key).GET().build();
+            HttpResponse<Path> r = http.send(req, HttpResponse.BodyHandlers.ofFile(dest));
+            return r.statusCode() == 200;
+        } catch (IOException e) {
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     // ---- uploads ------------------------------------------------------------------------------------------------

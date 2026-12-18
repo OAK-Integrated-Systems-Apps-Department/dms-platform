@@ -35,6 +35,7 @@ public class ScanGatewayController {
     private final ScanIntakeService intake;
     private final GatewayPairingService pairing;
     private final ScanCheckService checkService;
+    private final GatewayArtifactService artifacts;
     @org.springframework.beans.factory.annotation.Value("${dms.security.trusted-proxy-hops:1}")
     private int trustedProxyHops;
 
@@ -49,6 +50,34 @@ public class ScanGatewayController {
     @Operation(summary = "Exchange a one-time pairing code for a new gateway and its key (no key needed: the code is the proof)")
     public PairingRedeemed pair(@Valid @RequestBody RedeemPairingRequest body, HttpServletRequest request) {
         return pairing.redeem(body.code(), com.oak.dms.security.auth.ClientIp.resolve(request, trustedProxyHops));
+    }
+
+    @GetMapping("/update")
+    @Operation(summary = "The installer this DMS holds for the gateway's system (version, file, checksum); 204 when it has none")
+    public ResponseEntity<GatewayUpdate> update(@RequestHeader(value = GatewayAuthenticator.HEADER, required = false) String key,
+                                                @RequestParam String os, @RequestParam(defaultValue = "x64") String arch) {
+        authenticator.require(key);
+        GatewayDownloads all = artifacts.list();
+        return all.packages().stream()
+                .filter(p -> p.os().equalsIgnoreCase(os) && p.arch().equalsIgnoreCase(arch) && "msi".equals(p.kind()))
+                .findFirst()
+                .map(p -> ResponseEntity.ok(new GatewayUpdate(all.version(), p.id(), p.sha256(), p.sizeBytes())))
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @GetMapping("/update/file/{id:.+}")
+    @Operation(summary = "The installer named in /update, for the gateway to install; only files in the verified list are served")
+    public ResponseEntity<org.springframework.core.io.Resource> updateFile(
+            @RequestHeader(value = GatewayAuthenticator.HEADER, required = false) String key, @PathVariable String id) {
+        authenticator.require(key);
+        GatewayArtifactService.Artifact a = artifacts.open(id).orElseThrow(() -> ScanIntakeException.notFound("Gateway package"));
+        return ResponseEntity.ok()
+                .header("X-Content-SHA256", a.sha256())
+                .header("X-Content-Type-Options", "nosniff")
+                .header(org.springframework.http.HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .contentLength(a.size())
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .body(a.resource());
     }
 
     @PostMapping("/checks/claim")

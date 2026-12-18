@@ -173,7 +173,7 @@ export function ScanDialog({
         <SheetHeader className="border-b border-border">
           <SheetTitle>Scan to {folderName}</SheetTitle>
           <SheetDescription>
-            Scan with an office scanner. The document is added to this folder
+            Scan with a network scanner. The document is added to this folder
             and is private to you until you share it.
           </SheetDescription>
         </SheetHeader>
@@ -215,8 +215,8 @@ export function ScanDialog({
               </p>
             ) : devices.data.length === 0 ? (
               <p className="rounded-lg border border-dashed border-[var(--border-strong)] px-4 py-8 text-center text-[13px] text-muted-foreground">
-                No scanner is available right now. Check that the office gateway
-                is running, or add the scanner by its IP address. You can still
+                No scanner is available right now. Check that the gateway is
+                running, or add the scanner by its IP address. You can still
                 upload a PDF.
                 {canManageScanners && (
                   <>
@@ -352,8 +352,7 @@ export function ScanDialog({
               answering={
                 next.isPending ||
                 finish.isPending ||
-                (current !== undefined &&
-                  answeredAtPage === current.pageCount)
+                (current !== undefined && answeredAtPage === current.pageCount)
               }
               onClose={() => onOpenChange(false)}
               onAgain={() => {

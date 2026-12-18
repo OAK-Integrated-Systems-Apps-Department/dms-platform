@@ -2,7 +2,7 @@
 .SYNOPSIS
   Installs the real Windows .msi for the current user (no administrator), checks it, upgrades it with a NEWER .msi while
   the gateway is running, uninstalls it, and checks that everything is gone except the user's pairing. Run by CI and
-  runnable on any Windows PC. It cleans up after itself and refuses to run if DMS-Gateway is already installed.
+  runnable on any Windows PC. It cleans up after itself and refuses to run if iDocs Gateway is already installed.
 
 .PARAMETER Msi         the installer under test
 .PARAMETER UpgradeMsi  a newer build of the same product (same upgrade code, higher version)
@@ -13,8 +13,8 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $Msi = (Resolve-Path $Msi).Path; $UpgradeMsi = (Resolve-Path $UpgradeMsi).Path
-$install = Join-Path $env:LOCALAPPDATA "DMS-Gateway"
-$exe = Join-Path $install "DMS-Gateway.exe"
+$install = Join-Path $env:LOCALAPPDATA "iDocs Gateway"
+$exe = Join-Path $install "iDocs Gateway.exe"
 $data = Join-Path $env:LOCALAPPDATA "DMS-Gateway-Data"          # the pairing lives here, apart from the program
 $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 $runName = "DMS Scan Gateway"
@@ -35,15 +35,15 @@ function Msiexec($args2) {
 $uninstallKeys = @("HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
     "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
     "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*")
-function AppsEntries { @(Get-ItemProperty $uninstallKeys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq "DMS-Gateway" }) }
+function AppsEntries { @(Get-ItemProperty $uninstallKeys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq "iDocs Gateway" }) }
 function AppsNames { (Get-ItemProperty $uninstallKeys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "*Gateway*" -or $_.DisplayName -like "*DMS*" } | ForEach-Object { $_.DisplayName }) -join ", " }
 function Shortcuts {
-    @(Get-ChildItem (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\DMS") -Filter "DMS-Gateway.lnk" -ErrorAction SilentlyContinue) +
-    @(Get-ChildItem ([Environment]::GetFolderPath("Desktop")) -Filter "DMS-Gateway.lnk" -ErrorAction SilentlyContinue)
+    @(Get-ChildItem (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\iDocs") -Filter "iDocs Gateway.lnk" -ErrorAction SilentlyContinue) +
+    @(Get-ChildItem ([Environment]::GetFolderPath("Desktop")) -Filter "iDocs Gateway.lnk" -ErrorAction SilentlyContinue)
 }
 function RunEntry { (Get-ItemProperty $runKey -Name $runName -ErrorAction SilentlyContinue).$runName }
 
-if ((AppsEntries).Count -gt 0 -or (Test-Path $install)) { throw "DMS-Gateway is already installed on this PC; not touching it." }
+if ((AppsEntries).Count -gt 0 -or (Test-Path $install)) { throw "iDocs Gateway is already installed on this PC; not touching it." }
 if (RunEntry) { throw "A '$runName' start-at-sign-in entry already exists; not touching it." }
 New-Item -ItemType Directory $work | Out-Null
 
@@ -51,7 +51,7 @@ try {
     # ---- install --------------------------------------------------------------------------------------------------------
     $code = Msiexec "/i `"$Msi`" /qn /l*v `"$work\install.log`""
     Check "install: msiexec exit code 0 (as an ordinary user)" ($code -eq 0) "exit $code"
-    Check "install: DMS-Gateway.exe is in %LOCALAPPDATA%\DMS-Gateway" (Test-Path $exe)
+    Check "install: iDocs Gateway.exe is in %LOCALAPPDATA%\iDocs Gateway" (Test-Path $exe)
     Check "install: a Java runtime is bundled, so no Java is needed" ((Test-Path (Join-Path $install "runtime\bin\server\jvm.dll")) -and (Test-Path (Join-Path $install "app\scan-gateway.jar")))
     Check "install: Start menu and desktop shortcuts" ((Shortcuts).Count -eq 2) "found $((Shortcuts).Count)"
     Check "install: exactly one entry in Apps" ((AppsEntries).Count -eq 1) "found $((AppsEntries).Count); names like DMS/Gateway: [$(AppsNames)]"

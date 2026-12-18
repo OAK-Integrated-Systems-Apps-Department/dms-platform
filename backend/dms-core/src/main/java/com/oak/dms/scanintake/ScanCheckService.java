@@ -40,6 +40,7 @@ public class ScanCheckService {
     private final ScanJobRepository jobs;
     private final DirectRangePolicy directRanges;
     private final AuditService audit;
+    private final com.fasterxml.jackson.databind.ObjectMapper json;
 
     // ---- the Scanners page ---------------------------------------------------------------------------------------
 
@@ -63,7 +64,7 @@ public class ScanCheckService {
         if (!ScanAdminService.isOnline(gateway)) { // answered at once: nobody is there to run it
             saved = checks.save(b.state(ScanCheck.FAILED).errorCode(ScanCheck.GATEWAY_OFFLINE).completedAt(now)
                     .message(gateway.isBuiltin() ? "The server's scanning service is not running."
-                            : "The office gateway \"" + gateway.getLabel() + "\" is offline. Check that its PC is on and the gateway app is running.")
+                            : "The gateway \"" + gateway.getLabel() + "\" is offline. Check that its PC is on and the gateway app is running.")
                     .build());
         } else {
             if (checks.existsByScannerIdAndState(scannerId, ScanCheck.PENDING) || checks.existsByScannerIdAndState(scannerId, ScanCheck.RUNNING)) {
@@ -128,6 +129,15 @@ public class ScanCheckService {
         if (ScanCheck.PASSED.equals(result.state())) {
             scanners.findByScannerIdAndTenantId(c.getScannerId(), c.getTenantId()).ifPresent(s -> {
                 s.setLastSeenAt(c.getCompletedAt());
+                // A scanner added by its IP address is never listed by the gateway, so a passed check is where the DMS learns
+                // what it can do (multi-page, resolutions...). Without this its Scan dialog offers no options.
+                if (result.capabilities() != null && !result.capabilities().isEmpty()) {
+                    try {
+                        s.setCapabilities(json.writeValueAsString(result.capabilities()));
+                    } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {
+                        // keep what was stored
+                    }
+                }
                 scanners.save(s);
             });
         }

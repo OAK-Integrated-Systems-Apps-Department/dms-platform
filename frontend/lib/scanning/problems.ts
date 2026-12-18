@@ -43,7 +43,7 @@ const PROBLEMS: Record<string, Problem> = {
   DIRECT_TARGET_NOT_APPROVED: {
     title: "Network not approved for direct scanning",
     advice:
-      "The server may only scan directly from networks your platform administrator approved. Ask them to approve this network, or connect an office gateway instead.",
+      "The server may only scan directly from networks your platform administrator approved. Ask them to approve this network, or connect a gateway instead.",
   },
   UNSUPPORTED_SETTING: {
     title: "Scanner refused the test settings",

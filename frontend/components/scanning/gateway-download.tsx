@@ -84,7 +84,9 @@ export function GatewayDownload() {
       : detectLinuxFormat(navigator.userAgent)
   )
   const selected =
-    packages.find((p) => p.id === (chosen ?? suggested?.id)) ?? null
+    packages.find((p) => p.id === (chosen ?? suggested?.id)) ??
+    packages[0] ??
+    null
 
   return (
     <div className="flex flex-col gap-3">
@@ -125,16 +127,36 @@ export function GatewayDownload() {
               )}
               Download
             </Button>
-            <Button variant="ghost" size="xs" onClick={() => setChosen(p.id)}>
-              How to install
-            </Button>
           </li>
         ))}
       </ul>
       {selected && (
         <div className="rounded-lg border border-border bg-card p-3">
+          {packages.length > 1 && (
+            <div
+              className="mb-3 flex flex-wrap items-center gap-1.5"
+              role="group"
+              aria-label="Install steps for"
+            >
+              <span className="mr-1 text-[12px] text-muted-foreground">
+                Steps for:
+              </span>
+              {packages.map((p) => (
+                <Button
+                  key={p.id}
+                  size="xs"
+                  variant={selected.id === p.id ? "default" : "outline"}
+                  aria-pressed={selected.id === p.id}
+                  onClick={() => setChosen(p.id)}
+                >
+                  {OS_LABEL[p.os] ?? p.os}
+                  {p.kind !== "msi" ? ` (.${p.kind})` : ""}
+                </Button>
+              ))}
+            </div>
+          )}
           <p className="mb-2 text-[13px] font-medium">
-            Installing: {packageTitle(selected)}
+            How to install: {packageTitle(selected)}
           </p>
           <ol className="list-decimal space-y-1 pl-5 text-[12.5px] text-muted-foreground">
             {instructionsFor(selected).map((step) => (
@@ -142,12 +164,6 @@ export function GatewayDownload() {
             ))}
           </ol>
         </div>
-      )}
-      {!selected && (
-        <p className="text-[12px] text-muted-foreground">
-          Choose <strong>How to install</strong> on a package for step-by-step
-          instructions.
-        </p>
       )}
     </div>
   )

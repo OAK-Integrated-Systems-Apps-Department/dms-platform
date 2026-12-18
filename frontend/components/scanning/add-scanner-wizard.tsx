@@ -101,14 +101,14 @@ function Choose({ onPick }: { onPick: (w: Way) => void }) {
     {
       way: "network",
       icon: <Network className="size-5" />,
-      title: "A network scanner or office copier",
+      title: "A network scanner or copier",
       text: "It has an IP address and supports AirScan/eSCL. Staff start the scan from DMS.",
     },
     {
       way: "usb",
       icon: <Plug className="size-5" />,
       title: "A USB or older scanner",
-      text: "Plugged into an office PC. Staff still start the scan from DMS.",
+      text: "Plugged into a PC. Staff still start the scan from DMS.",
     },
     {
       way: "folder",
@@ -217,7 +217,7 @@ function NetworkWay({
                 ? "Nothing to install. The server talks to the scanner directly."
                 : direct.data?.deploymentApproved === false
                   ? "Not available: this installation has no network approved for direct scanning."
-                  : "Not available: your platform administrator has not approved your office network for direct scanning."}
+                  : "Not available: your platform administrator has not approved your network for direct scanning."}
             </span>
           </span>
         </button>
@@ -233,11 +233,11 @@ function NetworkWay({
           <Network className="mt-0.5 size-5 text-primary" />
           <span>
             <span className="block text-[13.5px] font-medium">
-              It is on a private office network
+              It is on a private network
             </span>
             <span className="block text-[12.5px] text-muted-foreground">
-              One small program (the gateway) on an always-on office PC connects
-              out to DMS. Staff PCs need nothing.
+              One small program (the gateway) on an always-on PC connects out to
+              DMS. Staff PCs need nothing.
             </span>
           </span>
         </button>
@@ -408,13 +408,11 @@ function GatewaySetup({
   if (gateways.length === 0) {
     return (
       <div className="rounded-lg border border-border bg-card p-3">
-        <p className="text-[13.5px] font-medium">
-          No office gateway is connected yet
-        </p>
+        <p className="text-[13.5px] font-medium">No gateway is connected yet</p>
         <p className="mt-1 mb-3 text-[12.5px] text-muted-foreground">
-          A scanner on a private office network is reached through a gateway: a
-          small program on an always-on PC in that office. Set one up first -
-          you can come straight back here.
+          A scanner on a private network is reached through a gateway: a small
+          program on an always-on PC on that network. Set one up first - you can
+          come straight back here.
         </p>
         {canSetUp ? (
           <Button onClick={onSetUp}>
@@ -432,7 +430,7 @@ function GatewaySetup({
   return (
     <div className="flex flex-col gap-3">
       <div className="rounded-lg border border-border bg-card p-3">
-        <Label htmlFor="wz-gw">Office gateway</Label>
+        <Label htmlFor="wz-gw">Gateway</Label>
         <select
           id="wz-gw"
           className={SELECT_CLASS}
@@ -449,8 +447,8 @@ function GatewaySetup({
           ))}
         </select>
         <p className="mt-1 text-[12px] text-muted-foreground">
-          Scanners on the same office network can all use this gateway - no need
-          to pair again.
+          Scanners on the same network can all use this gateway - no need to
+          pair again.
         </p>
         {gatewayId &&
           !gateways.find((g) => g.gatewayId === gatewayId)?.online && (
@@ -461,7 +459,7 @@ function GatewaySetup({
           )}
         {canSetUp && (
           <Button className="mt-2" variant="ghost" size="xs" onClick={onSetUp}>
-            Another office? Set up a gateway
+            Another site? Set up a gateway
           </Button>
         )}
       </div>
@@ -586,12 +584,12 @@ function UsbWay() {
   return (
     <div className="flex flex-col gap-3 text-[13px]">
       <Badge variant="outline" className="w-fit">
-        Needs an office gateway on the PC the scanner is plugged into
+        Needs a gateway on the PC the scanner is plugged into
       </Badge>
       <ol className="list-decimal space-y-2 pl-5">
         <li>
-          Connect that PC as an office gateway (Administration → Scanners →{" "}
-          <em>Gateways</em>: download it, then Connect an office), and install
+          Connect that PC as a gateway (Administration → Scanners →{" "}
+          <em>Gateways</em>: download it, then Connect a gateway), and install
           the scanner&apos;s own driver on it.
         </li>
         <li>
@@ -607,7 +605,7 @@ function UsbWay() {
         </li>
         <li>
           Then staff pick it in the normal Scan dialog from any PC. If a scanner
-          has no usable driver, use its Scan button with <em>scan-to-folder</em>
+          has no usable driver, use its Scan button with <em>scan to folder</em>
           , or upload the PDF in DMS.
         </li>
       </ol>
@@ -628,7 +626,7 @@ function FolderWay({
     <div className="flex flex-col gap-3 text-[13px]">
       <ol className="list-decimal space-y-2 pl-5">
         <li>
-          Pick a folder on the office gateway PC for the PDFs (for example{" "}
+          Pick a folder on the gateway PC for the PDFs (for example{" "}
           <code>C:\Scans\Finance</code>), and make sure the gateway can read it.
           A gateway must be connected first - see{" "}
           <em>Administration → Scanners → Gateways</em> if you have not.
