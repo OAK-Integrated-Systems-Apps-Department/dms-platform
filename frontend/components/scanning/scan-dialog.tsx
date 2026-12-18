@@ -28,6 +28,8 @@ import {
   createScanJob,
   fetchScanDevices,
   fetchScanJob,
+  finishScan,
+  scanNextPage,
   TERMINAL_JOB_STATUSES,
   type ScanJobDto,
   type ScanJobStatus,
@@ -39,6 +41,7 @@ const STATUS_TEXT: Record<ScanJobStatus, string> = {
   queued: "Waiting for the scanner…",
   claimed: "The scanner is getting ready…",
   scanning: "Scanning - keep the paper in place…",
+  awaiting: "Page scanned.",
   uploading: "Uploading the scan to DMS…",
   completed: "Done - the scan is in the folder.",
   failed: "The scan failed.",
@@ -128,6 +131,22 @@ export function ScanDialog({
     mutationFn: () => cancelScanJob(jobId as string),
     onError: (error) =>
       toast.error(friendlyMessage(error, "Could not cancel the scan.")),
+  })
+
+  // A multi-page job waits for the person after each page. Once they have answered, the buttons stay off until the
+  // gateway has collected the answer and the next page (or the finished document) is under way.
+  const [answeredAtPage, setAnsweredAtPage] = useState<number | null>(null)
+  const next = useMutation({
+    mutationFn: () => scanNextPage(jobId as string),
+    onSuccess: (j) => setAnsweredAtPage(j.pageCount),
+    onError: (error) =>
+      toast.error(friendlyMessage(error, "Could not start the next page.")),
+  })
+  const finish = useMutation({
+    mutationFn: () => finishScan(jobId as string),
+    onSuccess: (j) => setAnsweredAtPage(j.pageCount),
+    onError: (error) =>
+      toast.error(friendlyMessage(error, "Could not finish the scan.")),
   })
 
   const current: ScanJobDto | undefined = job.data
@@ -285,6 +304,23 @@ export function ScanDialog({
                     />
                   )}
                 </div>
+                {caps.multiPage && (
+                  <label className="flex items-start gap-2 text-[13px]">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={settings.multiPage === true}
+                      onChange={(e) => field("multiPage", e.target.checked)}
+                    />
+                    <span>
+                      Scan several pages into one document
+                      <span className="block text-[12px] text-muted-foreground">
+                        Scan a page, put the next one on the glass, repeat, then
+                        finish. All pages are saved as one document.
+                      </span>
+                    </span>
+                  </label>
+                )}
                 {caps.duplex && (
                   <label className="flex items-center gap-2 text-[13px]">
                     <input
@@ -311,10 +347,19 @@ export function ScanDialog({
               finished={finished}
               cancelling={cancel.isPending}
               onCancel={() => cancel.mutate()}
+              onNextPage={() => next.mutate()}
+              onFinishPages={() => finish.mutate()}
+              answering={
+                next.isPending ||
+                finish.isPending ||
+                (current !== undefined &&
+                  answeredAtPage === current.pageCount)
+              }
               onClose={() => onOpenChange(false)}
               onAgain={() => {
                 setJobId(null)
                 setTitle("")
+                setAnsweredAtPage(null)
               }}
             />
           )}
@@ -359,6 +404,9 @@ function Progress({
   finished,
   cancelling,
   onCancel,
+  onNextPage,
+  onFinishPages,
+  answering,
   onClose,
   onAgain,
 }: {
@@ -366,11 +414,16 @@ function Progress({
   finished: boolean
   cancelling: boolean
   onCancel: () => void
+  onNextPage: () => void
+  onFinishPages: () => void
+  /** The person's answer is on its way; the buttons wait. */
+  answering: boolean
   onClose: () => void
   onAgain: () => void
 }) {
   if (!job) return <LoadingState message="Starting…" />
   const ok = job.status === "completed"
+  const waiting = job.status === "awaiting" && !job.cancelRequested
   return (
     <div
       className="flex flex-col items-center gap-3 py-6 text-center"
@@ -380,18 +433,43 @@ function Progress({
         <CheckCircle2 size={28} className="text-primary" />
       ) : finished ? (
         <XCircle size={28} className="text-destructive" />
+      ) : waiting && !answering ? (
+        <ScanLine size={28} className="text-primary" />
       ) : (
         <Loader2 size={28} className="animate-spin text-muted-foreground" />
       )}
       <p className="text-[14px] font-medium">
         {job.cancelRequested && !finished
           ? "Stopping…"
-          : STATUS_TEXT[job.status]}
+          : job.status === "awaiting"
+            ? `${job.pageCount} ${job.pageCount === 1 ? "page" : "pages"} scanned.`
+            : STATUS_TEXT[job.status]}
       </p>
+      {waiting && (
+        <p className="text-[13px] text-muted-foreground">
+          Put the next page on the scanner, then scan it. When every page is
+          done, finish to save them as one document.
+        </p>
+      )}
       {job.errorMessage && finished && !ok && (
         <p className="text-[13px] text-muted-foreground">{job.errorMessage}</p>
       )}
       <div className="flex flex-wrap justify-center gap-2 pt-2">
+        {waiting && (
+          <>
+            <Button disabled={answering} onClick={onNextPage}>
+              <ScanLine />
+              Scan next page
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={answering}
+              onClick={onFinishPages}
+            >
+              Finish document
+            </Button>
+          </>
+        )}
         {ok && job.documentId && (
           <Link
             href={`/documents/${job.documentId}`}

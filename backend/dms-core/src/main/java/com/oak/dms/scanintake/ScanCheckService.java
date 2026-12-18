@@ -70,7 +70,7 @@ public class ScanCheckService {
                 throw ScanIntakeException.conflict("CHECK_IN_PROGRESS", "A check is already running on this scanner.");
             }
             if (ScanCheck.TEST_SCAN.equals(kind) && jobs.existsByScannerIdAndStatusIn(scannerId,
-                    List.of(ScanJob.QUEUED, ScanJob.CLAIMED, ScanJob.SCANNING, ScanJob.UPLOADING))) {
+                    List.of(ScanJob.QUEUED, ScanJob.CLAIMED, ScanJob.SCANNING, ScanJob.AWAITING, ScanJob.UPLOADING))) {
                 throw ScanIntakeException.conflict("SCANNER_BUSY", "Someone is scanning with this scanner right now. Try again in a moment.");
             }
             saved = checks.saveAndFlush(b.state(ScanCheck.PENDING).build());

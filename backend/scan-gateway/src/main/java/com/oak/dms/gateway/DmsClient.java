@@ -36,7 +36,8 @@ public class DmsClient {
     public record ClaimedCheck(String checkId, String kind, String deviceKey, String deviceRef, String adapterType) {
     }
 
-    public record StatusReply(String status, boolean cancelRequested, String leaseExpiresAt) {
+    /** @param command next or finish: the person's answer to a multi-page job's wait, else null */
+    public record StatusReply(String status, boolean cancelRequested, String leaseExpiresAt, String command) {
     }
 
     /** Thrown when the lease is gone (LEASE_EXPIRED, LEASE_INVALID, JOB_NOT_ACTIVE): stop working on the job. */
@@ -169,8 +170,16 @@ public class DmsClient {
 
     /** Renews the lease ("scanning") or reports "failed"/"cancelled". Throws {@link LeaseLostException} if the lease is gone. */
     public StatusReply postStatus(String jobId, String leaseToken, String status, String errorCode, String errorMessage) {
+        return postStatus(jobId, leaseToken, status, errorCode, errorMessage, null);
+    }
+
+    /** @param pages pages held so far, sent with "awaiting" (a multi-page job waiting for the next page) */
+    public StatusReply postStatus(String jobId, String leaseToken, String status, String errorCode, String errorMessage, Integer pages) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", status);
+        if (pages != null) {
+            body.put("pages", pages);
+        }
         if (errorCode != null) {
             body.put("errorCode", errorCode);
         }
@@ -183,7 +192,8 @@ public class DmsClient {
         }
         requireOk(r);
         JsonNode n = parse(r.body());
-        return new StatusReply(n.path("status").asText(), n.path("cancelRequested").asBoolean(false), n.path("leaseExpiresAt").asText(null));
+        return new StatusReply(n.path("status").asText(), n.path("cancelRequested").asBoolean(false), n.path("leaseExpiresAt").asText(null),
+                n.hasNonNull("command") ? n.path("command").asText() : null);
     }
 
     // ---- uploads ------------------------------------------------------------------------------------------------

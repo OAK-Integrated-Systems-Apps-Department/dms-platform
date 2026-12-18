@@ -26,6 +26,19 @@ public interface ScannerAdapter {
                 : Probe.verified("The scanner answered.");
     }
 
+    /** Whether {@link #scanPages} works: the device can hand back page images to be joined into one document later. */
+    default boolean supportsMultiPage() {
+        return false;
+    }
+
+    /**
+     * One pass of a multi-page job (a flatbed takes one sheet at a time): scans what is on the device now and returns
+     * the page images, never a PDF. The caller keeps the pages of every pass and builds the document at the end.
+     */
+    default ScanOutcome scanPages(ScanSettings settings, CancelSignal cancel, LeaseRenewer lease) {
+        return ScanOutcome.failure("UNSUPPORTED_SETTING", "This scanner cannot scan several pages into one document.");
+    }
+
     /**
      * Scans all pages into one PDF. Must poll {@code cancel} regularly and call {@code lease.renew()} between pages.
      * A scan that did not finish cleanly must come back as a failure or cancellation, never as a partial success.

@@ -56,6 +56,14 @@ public class ScanJob {
     @Column(name = "lease_expires_at")
     private OffsetDateTime leaseExpiresAt;
 
+    /** Pages the gateway holds so far in a multi-page job (V155). */
+    @Column(name = "page_count", nullable = false)
+    private int pageCount;
+
+    /** What the person chose while the job awaits its next page: next or finish; collected by the gateway's next report. */
+    @Column(name = "pending_command")
+    private String pendingCommand;
+
     @Column(name = "scan_result_id")
     private UUID scanResultId;
 
@@ -80,15 +88,17 @@ public class ScanJob {
     public static final String QUEUED = "queued";
     public static final String CLAIMED = "claimed";
     public static final String SCANNING = "scanning";
+    /** Multi-page: a page is in, the gateway waits for the person to put the next one on the glass or finish. */
+    public static final String AWAITING = "awaiting";
     public static final String UPLOADING = "uploading";
     public static final String COMPLETED = "completed";
     public static final String FAILED = "failed";
     public static final String CANCELLED = "cancelled";
     public static final String EXPIRED = "expired";
 
-    /** Claimed, scanning or uploading: the device is in use. */
+    /** Claimed, scanning, awaiting the next page or uploading: the device is in use. */
     public boolean isActive() {
-        return CLAIMED.equals(status) || SCANNING.equals(status) || UPLOADING.equals(status);
+        return CLAIMED.equals(status) || SCANNING.equals(status) || AWAITING.equals(status) || UPLOADING.equals(status);
     }
 
     public boolean isTerminal() {

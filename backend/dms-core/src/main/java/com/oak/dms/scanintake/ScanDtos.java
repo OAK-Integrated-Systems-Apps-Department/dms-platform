@@ -143,7 +143,8 @@ public final class ScanDtos {
 
     public record JobResponse(UUID jobId, UUID scannerId, UUID folderId, String title, String status,
                               boolean cancelRequested, UUID documentId, String errorCode, String errorMessage,
-                              OffsetDateTime createdAt, OffsetDateTime updatedAt, OffsetDateTime completedAt) {
+                              OffsetDateTime createdAt, OffsetDateTime updatedAt, OffsetDateTime completedAt,
+                              int pageCount) {
     }
 
     // ---- gateway -------------------------------------------------------------------------------------------------
@@ -168,10 +169,17 @@ public final class ScanDtos {
                              Map<String, Object> settings, String leaseToken, OffsetDateTime leaseExpiresAt) {
     }
 
-    public record JobStatusRequest(@NotBlank String status, String errorCode, @Size(max = 500) String errorMessage) {
+    /** @param pages pages held so far; sent with "awaiting" in a multi-page job */
+    public record JobStatusRequest(@NotBlank String status, String errorCode, @Size(max = 500) String errorMessage,
+                                   Integer pages) {
+
+        public JobStatusRequest(String status, String errorCode, String errorMessage) {
+            this(status, errorCode, errorMessage, null);
+        }
     }
 
-    public record JobStatusResponse(String status, boolean cancelRequested, OffsetDateTime leaseExpiresAt) {
+    /** @param command next or finish when the person has answered a multi-page job's wait; otherwise null */
+    public record JobStatusResponse(String status, boolean cancelRequested, OffsetDateTime leaseExpiresAt, String command) {
     }
 
     /** The result of an upload, identical on every replay of the same submission. */
