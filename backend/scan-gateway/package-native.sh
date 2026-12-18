@@ -51,9 +51,9 @@ args=(--type "$kind" --name DMS-Gateway --app-version "$app_version"
       --add-modules java.base,java.desktop,java.naming,java.net.http,java.sql,jdk.crypto.ec
       --vendor "OAK DMS" --description "DMS office scan gateway" --dest "$out")
 case "$kind" in
-  deb) args+=(--linux-package-name dms-gateway --linux-shortcut --linux-app-category utils --linux-menu-group "Office"
+  deb) args+=(--icon packaging/icons/DMS-Gateway.png --linux-package-name dms-gateway --linux-shortcut --linux-app-category utils --linux-menu-group "Office"
               --linux-deb-maintainer "OAK DMS <noreply@oakis.biz>") ;;
-  rpm) args+=(--linux-package-name dms-gateway --linux-shortcut --linux-app-category Utility --linux-menu-group "Office"
+  rpm) args+=(--icon packaging/icons/DMS-Gateway.png --linux-package-name dms-gateway --linux-shortcut --linux-app-category Utility --linux-menu-group "Office"
               --linux-rpm-license-type "Proprietary") ;;
   pkg) args+=(--mac-package-name "DMS Gateway" --mac-package-identifier biz.oakdms.gateway)
        [ -n "${MAC_SIGNING_KEY_NAME:-}" ] && args+=(--mac-sign --mac-signing-key-user-name "$MAC_SIGNING_KEY_NAME") ;;

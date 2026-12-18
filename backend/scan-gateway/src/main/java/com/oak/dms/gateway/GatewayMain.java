@@ -11,7 +11,49 @@ import java.util.concurrent.CountDownLatch;
 public final class GatewayMain {
     private static final Logger log = LoggerFactory.getLogger(GatewayMain.class);
 
+    /** Held for the life of the process so that only one gateway runs per user. */
+    private static java.nio.channels.FileLock instanceLock;
+    /** A file the app drops beside its settings to ask the running gateway to stop, so a new connection can take over. */
+    static final String RESTART_REQUEST = "gateway.restart";
+
     private GatewayMain() {
+    }
+
+    /** The DMS address saved in a settings file, for showing to the user. */
+    static String currentUrl(Path file) {
+        try {
+            for (String line : Files.readAllLines(file)) {
+                if (line.startsWith("dms.url=")) {
+                    return line.substring("dms.url=".length()).strip();
+                }
+            }
+        } catch (java.io.IOException e) {
+            // fall through
+        }
+        return "DMS";
+    }
+
+    /** Stops this gateway when the app asks for it (after someone connected the PC to a different DMS). */
+    private static void watchForRestartRequest(Path dir) {
+        Thread t = new Thread(() -> {
+            Path request = dir.resolve(RESTART_REQUEST);
+            while (true) {
+                try {
+                    Thread.sleep(2000);
+                    if (Files.exists(request)) {
+                        Files.deleteIfExists(request);
+                        log.info("Connected to a different DMS from the app window; this gateway is stopping so the new connection can start.");
+                        System.exit(0);
+                    }
+                } catch (InterruptedException e) {
+                    return;
+                } catch (java.io.IOException e) {
+                    // try again on the next round
+                }
+            }
+        }, "gateway-restart-watch");
+        t.setDaemon(true);
+        t.start();
     }
 
     private static void notify(String message) {
@@ -32,6 +74,7 @@ public final class GatewayMain {
         String pairCode = null;
         String pairUrl = null;
         boolean autostart = false;
+        boolean background = false; // started by sign-in: stay quiet, do not open any window
         if (java.util.Arrays.asList(args).contains("--remove-autostart")) { // run by the uninstall steps; keeps the pairing
             boolean ok = AppSupport.removeAutostart();
             System.out.println(ok ? "The gateway will no longer start when you sign in. Its pairing was kept."
@@ -43,6 +86,7 @@ public final class GatewayMain {
                 case "--pair" -> pairCode = i + 1 < args.length ? args[++i] : null;
                 case "--url" -> pairUrl = i + 1 < args.length ? args[++i] : null;
                 case "--autostart" -> autostart = true;
+                case "--background" -> background = true;
                 default -> explicit = args[i];
             }
         }
@@ -57,13 +101,41 @@ public final class GatewayMain {
             file = Path.of("gateway.properties"); // plain `java -jar` with a file beside it and nothing paired: as before
         } else {
             Path dir = AppSupport.homeDir();
-            java.nio.channels.FileLock lock = AppSupport.lockSingleInstance(dir);
-            if (lock == null) {
-                notify("DMS Scan Gateway is already running on this PC.");
-                return;
-            }
-            AppSupport.logToFile(dir.resolve("gateway.log"));
             file = dir.resolve("gateway.properties");
+            boolean canShowWindow = !GraphicsEnvironment.isHeadless() && pairCode == null && !background;
+            instanceLock = AppSupport.lockSingleInstance(dir);
+            if (instanceLock == null) {
+                // The gateway is already running, usually in the background with no window. Opening the app again is how
+                // someone checks, or changes, what it is connected to.
+                if (!canShowWindow || !Files.isReadable(file)) {
+                    notify("DMS Scan Gateway is already running on this PC.");
+                    return;
+                }
+                String before = Files.readString(file);
+                PairingWindow.showConnected(dir, currentUrl(file), file).get();
+                if (Files.isReadable(file) && Files.readString(file).equals(before)) {
+                    return; // kept as it was: the copy that is already running carries on
+                }
+                // A new connection was saved, or this PC was disconnected (the settings file is gone). Ask the running copy to stop, then take over with the new settings.
+                Files.writeString(dir.resolve(RESTART_REQUEST), "restart");
+                for (int i = 0; i < 60 && instanceLock == null; i++) {
+                    Thread.sleep(500);
+                    instanceLock = AppSupport.lockSingleInstance(dir);
+                }
+                if (instanceLock == null) {
+                    notify("The change was saved, but the gateway that was running did not stop. "
+                            + "Sign out and back in, or restart this PC.");
+                    return;
+                }
+                AppSupport.logToFile(dir.resolve("gateway.log"));
+            } else {
+                AppSupport.logToFile(dir.resolve("gateway.log"));
+                Files.deleteIfExists(dir.resolve(RESTART_REQUEST));
+                if (canShowWindow && Files.isReadable(file)) {
+                    // Opened by hand on a PC that is already connected: show what it is connected to, and let them change it.
+                    PairingWindow.showConnected(dir, currentUrl(file), file).get();
+                }
+            }
             if (pairCode != null) {
                 try {
                     Pairing.Result r = Pairing.redeem(pairUrl == null ? "" : pairUrl, pairCode, pairUrl != null && Pairing.isInsecure(pairUrl));
@@ -106,6 +178,9 @@ public final class GatewayMain {
             stop.countDown();
         }, "gateway-shutdown"));
         service.start();
+        if (instanceLock != null) {
+            watchForRestartRequest(AppSupport.homeDir());
+        }
         log.info("Gateway running. Press Ctrl+C to stop.");
         stop.await();
     }

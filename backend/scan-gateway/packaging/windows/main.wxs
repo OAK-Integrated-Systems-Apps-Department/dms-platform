@@ -52,6 +52,10 @@
 
     <Media Id="1" Cabinet="Data.cab" EmbedCab="yes" />
 
+    <!-- A clear message instead of a half-working install on 32-bit Windows or on Windows 7 and older. Windows 8.1 (6.3) and
+         every Windows 10 and 11 build pass: the bundled Java 17 runtime needs 64-bit Windows 10 or newer. -->
+    <Condition Message="DMS Gateway needs 64-bit Windows 10 or Windows 11."><![CDATA[Installed OR VersionNT64 >= 603]]></Condition>
+
     <Upgrade Id="$(var.JpProductUpgradeCode)">
       <UpgradeVersion
         OnlyDetect="$(var.JpUpgradeVersionOnlyDetectUpgrade)"
