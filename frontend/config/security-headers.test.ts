@@ -35,7 +35,8 @@ describe("base security headers", () => {
 
   it("turns off unused capabilities and leaves clipboard and fullscreen alone (the editor frame needs them)", () => {
     expect(headers["Permissions-Policy"]).toBe(PERMISSIONS_POLICY)
-    for (const unused of ["camera", "microphone", "geolocation", "payment", "usb", "display-capture"]) {
+    expect(PERMISSIONS_POLICY).toContain("camera=(self)") // used by "take a photo of a document"
+    for (const unused of ["microphone", "geolocation", "payment", "usb", "display-capture"]) {
       expect(PERMISSIONS_POLICY).toContain(`${unused}=()`)
     }
     expect(PERMISSIONS_POLICY).not.toMatch(/clipboard|fullscreen/)

@@ -20,6 +20,7 @@ import {
   Pin,
   PinOff,
   Bookmark,
+  Camera,
   BookmarkMinus,
   LayoutGrid,
   List,
@@ -84,6 +85,7 @@ import { TablePagination } from "@/components/ui/table-pagination"
 import { friendlyMessage } from "@/lib/api-error"
 import { PermissionCodes } from "@/lib/auth/permission-codes"
 import { ScanDialog } from "@/components/scanning/scan-dialog"
+import { CameraCaptureSheet } from "@/components/documents/camera-capture-sheet"
 import { useCurrentUser } from "@/lib/auth/use-current-user"
 import { usePermissions } from "@/lib/auth/use-permissions"
 import { saveDownloadedFile } from "@/lib/download-file"
@@ -337,6 +339,7 @@ function FolderView({
   const [preview, setPreview] = useState<DocumentListItemDto | null>(null)
   const [templatesOpen, setTemplatesOpen] = useState(false)
   const [scanOpen, setScanOpen] = useState(false)
+  const [cameraOpen, setCameraOpen] = useState(false)
   const folderInputRef = useRef<HTMLInputElement | null>(null)
 
   const current = folderId ? folders.byId.get(folderId) : undefined
@@ -973,7 +976,18 @@ function FolderView({
               Upload
             </Button>
           )}
-          {/* Scanning files into a folder through an office gateway; needs an open folder to file into. */}
+          {/* A photo of a paper document, saved as a scan-style page or the original photo; same permission as Upload. */}
+          {mine && can.upload && canEditHere && !missing && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setCameraOpen(true)}
+            >
+              <Camera />
+              Camera
+            </Button>
+          )}
+          {/* Scanning files into a folder through a gateway; needs an open folder to file into. */}
           {mine && can.upload && (
             <Button variant="ghost" size="sm" onClick={() => setScanOpen(true)}>
               <ScanLine />
@@ -1683,6 +1697,16 @@ function FolderView({
         canCreate={can.upload && canEditHere}
         onCreated={refresh}
       />
+
+      {cameraOpen && (
+        <CameraCaptureSheet
+          onClose={() => setCameraOpen(false)}
+          onCapture={(file) => {
+            setCameraOpen(false)
+            setUpload({ key: ++droppedUploads, files: [{ file, dir: [] }] })
+          }}
+        />
+      )}
 
       {scanOpen && (
         <ScanDialog

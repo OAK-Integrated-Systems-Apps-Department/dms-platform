@@ -82,7 +82,11 @@ public final class ScanDtos {
     public record ClaimedCheck(UUID checkId, String kind, String deviceKey, String deviceRef, String adapterType) {
     }
 
-    public record CheckResult(@NotBlank String state, @Size(max = 40) String errorCode, @Size(max = 500) String message) {
+    public record CheckResult(@NotBlank String state, @Size(max = 40) String errorCode, @Size(max = 500) String message,
+                              Map<String, Object> capabilities) {
+        public CheckResult(String state, String errorCode, String message) {
+            this(state, errorCode, message, null);
+        }
     }
 
     /**
@@ -91,6 +95,10 @@ public final class ScanDtos {
      */
     public record GatewayPackage(String id, String os, String arch, String kind, long sizeBytes, String sha256,
                                  boolean bundlesJava) {
+    }
+
+    /** The newest installer this DMS holds for a gateway's system, offered to the gateway so it can update itself. */
+    public record GatewayUpdate(String version, String id, String sha256, long size) {
     }
 
     /** What this DMS can hand out: {@code available} is false (and the list empty) when it has no gateway to give. */

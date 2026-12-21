@@ -2,15 +2,7 @@
 
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import {
-  ArrowLeft,
-  Copy,
-  KeyRound,
-  Loader2,
-  Pencil,
-  Plus,
-  Trash2,
-} from "lucide-react"
+import { ArrowLeft, Loader2, Pencil, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { AddScannerWizard } from "@/components/scanning/add-scanner-wizard"
@@ -45,22 +37,17 @@ import {
   deleteScanner,
   deleteSource,
   fetchAllScanners,
-  fetchBuiltInGateway,
   fetchGatewayDownloads,
   fetchGateways,
   fetchScannerGateways,
   fetchSources,
-  registerGateway,
-  rotateGatewayCredential,
   saveSource,
-  setBuiltInGateway,
   setGatewayEnabled,
   requestScannerCheck,
   setScannerEnabled,
   updateScanner,
   type CheckKind,
   type GatewayDto,
-  type GatewayRegisteredDto,
   type ScannerDto,
   type ScannerInput,
   type SourceDto,
@@ -84,16 +71,11 @@ function when(iso: string | null): string {
  * add, edit, switch and remove.
  */
 export function ScannerAdmin() {
-  const [issued, setIssued] = useState<GatewayRegisteredDto | null>(null)
   const [foldersOpen, setFoldersOpen] = useState(false)
   const { isTenantAdmin } = useIsTenantAdmin()
   return (
     <div className="flex flex-col gap-5">
-      {issued && (
-        <KeyNotice issued={issued} onDismiss={() => setIssued(null)} />
-      )}
-      <ScannersPanel onOpenFolders={() => setFoldersOpen(true)} />
-      {isTenantAdmin && <GatewaysPanel onIssued={setIssued} />}
+      {isTenantAdmin && <GatewaysPanel />}
       {isTenantAdmin && (
         <details
           id="scan-folders"
@@ -102,7 +84,7 @@ export function ScannerAdmin() {
           className="group rounded-lg border border-border bg-card px-5 py-3 shadow-[var(--ledger-shadow)]"
         >
           <summary className="cursor-pointer font-heading text-[16.5px] font-semibold">
-            Scan-to-folder (optional)
+            Scan to folder (optional)
           </summary>
           <p className="mt-2 mb-3 text-[13px] text-muted-foreground">
             You only need this if a scanner or app saves PDFs into a shared
@@ -118,55 +100,9 @@ export function ScannerAdmin() {
   )
 }
 
-/** The credential is shown exactly once: the server keeps only its hash. */
-function KeyNotice({
-  issued,
-  onDismiss,
-}: {
-  issued: GatewayRegisteredDto
-  onDismiss: () => void
-}) {
-  return (
-    <div
-      role="alert"
-      className="rounded-lg border border-primary/40 bg-primary/5 p-4"
-    >
-      <p className="text-[14px] font-semibold">
-        Credential for “{issued.gateway.label}” - copy it now
-      </p>
-      <p className="mt-1 text-[13px] text-muted-foreground">
-        This is the only time it is shown. Put it in the gateway&apos;s
-        configuration (<code>DMS_GATEWAY_KEY</code>). If it is lost, issue a new
-        one - the old key stops working.
-      </p>
-      <div className="mt-3 flex items-center gap-2">
-        <code className="min-w-0 flex-1 truncate rounded-btn bg-muted px-3 py-2 text-[12.5px]">
-          {issued.key}
-        </code>
-        <Button
-          variant="outline"
-          onClick={() => {
-            void navigator.clipboard.writeText(issued.key)
-            toast.success("Credential copied.")
-          }}
-        >
-          <Copy /> Copy
-        </Button>
-        <Button variant="ghost" onClick={onDismiss}>
-          I have saved it
-        </Button>
-      </div>
-    </div>
-  )
-}
-
 // --- gateways -----------------------------------------------------------------------------------
 
-function GatewaysPanel({
-  onIssued,
-}: {
-  onIssued: (r: GatewayRegisteredDto) => void
-}) {
+function GatewaysPanel() {
   const qc = useQueryClient()
   const gateways = useQuery({
     queryKey: [...KEY, "gateways"],
@@ -178,40 +114,15 @@ function GatewaysPanel({
     queryFn: fetchGatewayDownloads,
   })
   const latestVersion = latest.data?.version ?? null
-  const [label, setLabel] = useState("")
-  const [site, setSite] = useState("")
   const [removing, setRemoving] = useState<GatewayDto | null>(null)
   const [revoking, setRevoking] = useState<GatewayDto | null>(null)
-  const [rotating, setRotating] = useState<GatewayDto | null>(null)
   const refresh = () => qc.invalidateQueries({ queryKey: KEY })
   const fail = (m: string) => (e: unknown) => toast.error(friendlyMessage(e, m))
 
-  const register = useMutation({
-    mutationFn: () =>
-      registerGateway({
-        label: label.trim(),
-        siteLabel: site.trim() || undefined,
-      }),
-    onSuccess: (r) => {
-      setLabel("")
-      setSite("")
-      onIssued(r)
-      void refresh()
-    },
-    onError: fail("Could not register the gateway."),
-  })
   const toggle = useMutation({
     mutationFn: (g: GatewayDto) => setGatewayEnabled(g.gatewayId, !g.enabled),
     onSuccess: () => void refresh(),
     onError: fail("Could not change the gateway."),
-  })
-  const rotate = useMutation({
-    mutationFn: (g: GatewayDto) => rotateGatewayCredential(g.gatewayId),
-    onSuccess: (r) => {
-      onIssued(r)
-      void refresh()
-    },
-    onError: fail("Could not issue a new credential."),
   })
   const remove = useMutation({
     mutationFn: (g: GatewayDto) => deleteGateway(g.gatewayId),
@@ -221,18 +132,9 @@ function GatewaysPanel({
     },
   })
 
-  const scanners = useQuery({
-    queryKey: [...KEY, "scanners"],
-    queryFn: fetchAllScanners,
-    refetchInterval: 15_000,
-  })
-  const scannersOf = (g: GatewayDto) =>
-    (scanners.data ?? []).filter((s) => s.gatewayId === g.gatewayId)
-
   return (
     <div id="scan-gateways" className="scroll-mt-4">
       <Panel title="Gateways">
-        <DirectScanning />
         <div className="mb-4 rounded-lg border border-border p-4">
           <div className="mb-1 flex flex-wrap items-center gap-2">
             <p className="flex-1 font-heading text-[14px] font-semibold">
@@ -242,7 +144,7 @@ function GatewaysPanel({
           <GatewayDownload />
         </div>
         <p className="mb-1 font-heading text-[14px] font-semibold">
-          2. Connect an office
+          2. Connect a gateway
         </p>
         <ConnectOffice
           gateways={gateways.data ?? []}
@@ -262,12 +164,11 @@ function GatewaysPanel({
           <ul className="mb-4 divide-y divide-border">
             {gateways.data.length === 0 && (
               <li className="py-3 text-[13px] text-muted-foreground">
-                No gateway connected yet. Download one above, then use Connect
-                an office.
+                No gateway connected yet. Download one above, then use Connect a
+                gateway.
               </li>
             )}
             {gateways.data.map((g) => {
-              const mine = scannersOf(g)
               const outdated =
                 !g.builtin && updateAvailable(g.gatewayVersion, latestVersion)
               return (
@@ -301,18 +202,13 @@ function GatewaysPanel({
                           ? `Version ${g.gatewayVersion}${g.gatewayOs ? ` · ${OS_LABEL[g.gatewayOs] ?? g.gatewayOs}` : ""}`
                           : "Version not reported (an older gateway)"}{" "}
                       · last contact {when(g.lastHeartbeatAt)}
-                      {g.builtin ? "" : ` · key ${g.credentialPrefix}…`}
-                    </p>
-                    <p className="text-[12px] text-muted-foreground">
-                      {mine.length === 0
-                        ? "No scanners yet"
-                        : `Scanners (${mine.length}): ${mine.map((s) => s.label).join(", ")}`}
                     </p>
                     {outdated && (
                       <p className="text-[12px] text-primary">
-                        Version {latestVersion} is available. Download it above,
-                        replace the gateway on that PC and start it - it stays
-                        paired.
+                        Version {latestVersion} is available. An installed
+                        Windows gateway updates itself within a few hours when
+                        no scan is running and stays paired; on other systems,
+                        download it above and install it over the old one.
                       </p>
                     )}
                   </div>
@@ -329,14 +225,6 @@ function GatewaysPanel({
                         {g.enabled ? "Allowed" : "Revoked"}
                       </label>
                       <Button
-                        variant="outline"
-                        size="xs"
-                        disabled={rotate.isPending}
-                        onClick={() => setRotating(g)}
-                      >
-                        <KeyRound /> New key
-                      </Button>
-                      <Button
                         variant="destructive"
                         size="xs"
                         onClick={() => setRemoving(g)}
@@ -350,57 +238,6 @@ function GatewaysPanel({
             })}
           </ul>
         )}
-        <details className="rounded-lg border border-border p-3">
-          <summary className="cursor-pointer text-[13px] font-medium">
-            Advanced: register by key
-          </summary>
-          <div className="mt-3">
-            <form
-              className="flex flex-wrap items-end gap-3"
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (label.trim()) register.mutate()
-              }}
-            >
-              <div className="min-w-[200px] flex-1">
-                <Label htmlFor="gw-label">Gateway name</Label>
-                <Input
-                  id="gw-label"
-                  value={label}
-                  maxLength={120}
-                  onChange={(e) => setLabel(e.target.value)}
-                  placeholder="Head office gateway"
-                />
-              </div>
-              <div className="min-w-[160px]">
-                <Label htmlFor="gw-site">Site (optional)</Label>
-                <Input
-                  id="gw-site"
-                  value={site}
-                  maxLength={120}
-                  onChange={(e) => setSite(e.target.value)}
-                  placeholder="Colombo"
-                />
-              </div>
-              <Button
-                type="submit"
-                disabled={!label.trim() || register.isPending}
-              >
-                {register.isPending ? (
-                  <Loader2 className="animate-spin" />
-                ) : (
-                  <Plus />
-                )}{" "}
-                Register by key
-              </Button>
-            </form>
-            <p className="mt-2 text-[12px] text-muted-foreground">
-              Registering by key shows a key to type into a gateway&apos;s
-              settings. Pairing with a code (step 2) is the simpler way and is
-              what the installers expect.
-            </p>
-          </div>
-        </details>
         <ConfirmActionDialog
           open={revoking !== null}
           onOpenChange={(o) => !o && setRevoking(null)}
@@ -415,23 +252,6 @@ function GatewaysPanel({
               return null
             } catch (e) {
               return friendlyMessage(e, "Could not revoke the gateway.")
-            }
-          }}
-        />
-        <ConfirmActionDialog
-          open={rotating !== null}
-          onOpenChange={(o) => !o && setRotating(null)}
-          title={`Issue a new key for ${rotating?.label ?? "gateway"}?`}
-          description="The current key stops working at once. The gateway on that PC must be given the new key (or paired again with a code) before it reconnects."
-          confirmLabel="Issue new key"
-          pendingLabel="Issuing…"
-          onConfirm={async () => {
-            try {
-              if (rotating) await rotate.mutateAsync(rotating)
-              setRotating(null)
-              return null
-            } catch (e) {
-              return friendlyMessage(e, "Could not issue a new key.")
             }
           }}
         />
@@ -456,63 +276,8 @@ function GatewaysPanel({
   )
 }
 
-/**
- * Direct scanning: when the DMS server can reach the scanners itself (same network), it runs the gateway on its own, so
- * adding a scanner on this page is all that is needed. The office gateways below are for offices the server cannot reach.
- */
-function DirectScanning() {
-  const qc = useQueryClient()
-  const status = useQuery({
-    queryKey: [...KEY, "builtin"],
-    queryFn: fetchBuiltInGateway,
-    refetchInterval: 15_000,
-  })
-  const toggle = useMutation({
-    mutationFn: (enabled: boolean) => setBuiltInGateway(enabled),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: KEY }),
-    onError: (e) =>
-      toast.error(friendlyMessage(e, "Could not change direct scanning.")),
-  })
-  if (status.isPending || status.isError) return null
-  const s = status.data
-  return (
-    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-border p-4">
-      <div className="min-w-0 flex-1">
-        <p className="text-[13.5px] font-medium">Scan from this server</p>
-        <p className="text-[12.5px] text-muted-foreground">
-          Use this when the DMS server is on the same network as your scanners.
-          Nothing to install: add a scanner by its IP address and scan.
-          {s.enabled && !s.online && s.running
-            ? " Starting - this takes up to a minute."
-            : ""}
-          {s.enabled && !s.running
-            ? " The server's scanning service is not running; it will retry shortly."
-            : ""}
-        </p>
-      </div>
-      {s.enabled && (
-        <Badge variant={s.online ? "default" : "outline"}>
-          {s.online ? "Online" : "Starting"}
-        </Badge>
-      )}
-      <Tip
-        text={getTooltip(
-          s.enabled ? "scanners.directOff" : "scanners.directOn"
-        )}
-      >
-        <Switch
-          checked={s.enabled}
-          disabled={toggle.isPending}
-          aria-label="Scan from this server"
-          onCheckedChange={(v) => toggle.mutate(v)}
-        />
-      </Tip>
-    </div>
-  )
-}
-
 const SOURCE_TYPES: { value: SourceType; label: string }[] = [
-  { value: "scanner_panel", label: "Scanner panel (scan-to-folder preset)" },
+  { value: "scanner_panel", label: "Scanner panel (scan to folder preset)" },
   { value: "vendor_export", label: "Vendor scanning app export" },
 ]
 
@@ -593,8 +358,8 @@ function SourcesPanel() {
   return (
     <Panel title="Watched folders">
       <p className="mb-3 text-[13px] text-muted-foreground">
-        Map a folder the gateway watches - a scanner panel&apos;s scan-to-folder
-        preset, or a vendor app&apos;s export folder - to one DMS folder. PDFs
+        Map a folder the gateway watches (a scanner panel&apos;s scan to folder
+        preset, or a vendor app&apos;s export folder) to one DMS folder. PDFs
         that land there are filed automatically. Give each source its own
         folder.
       </p>
@@ -712,7 +477,7 @@ function SourcesPanel() {
             ))}
           </select>
           <p className="mt-1 text-[11.5px] text-muted-foreground">
-            Where the PDFs come from: the scanner&apos;s own scan-to-folder
+            Where the PDFs come from: the scanner&apos;s own scan to folder
             button, or a scanning program on a PC that saves into the folder.
             Both are filed the same way - this only records the origin.
           </p>
@@ -1185,7 +950,7 @@ function ScannerForm({
         By IP address works for network scanners and MFPs that support eSCL
         (AirScan) - most models from the last ten years. A USB scanner is set up
         on the gateway computer and shows up here by itself. Any other scanner
-        can use scan-to-folder, and its files arrive in the Scan inbox.
+        can use scan to folder, and its files arrive in the Scan inbox.
       </p>
       {(!scanner || gateways.length > 1) && (
         <div>

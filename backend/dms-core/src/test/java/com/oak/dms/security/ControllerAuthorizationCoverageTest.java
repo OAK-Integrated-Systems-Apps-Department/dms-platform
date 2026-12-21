@@ -55,7 +55,9 @@ class ControllerAuthorizationCoverageTest {
         REVIEWED.put("ScanGatewayController#heartbeat", "KEY: per-gateway revocable credential scoped to its tenant (GatewayAuthenticator) [POST /api/v1/scan-gateway/heartbeat]");
         REVIEWED.put("ScanGatewayController#claimCheck", "KEY: per-gateway revocable credential scoped to its tenant (GatewayAuthenticator) [POST /api/v1/scan-gateway/checks/claim]");
         REVIEWED.put("ScanGatewayController#checkResult", "KEY: per-gateway revocable credential scoped to its tenant (GatewayAuthenticator) [POST /api/v1/scan-gateway/checks/{checkId}/result]");
-        REVIEWED.put("ScanGatewayController#claim", "KEY: per-gateway revocable credential scoped to its tenant (GatewayAuthenticator) [POST /api/v1/scan-gateway/jobs/claim]");
+        REVIEWED.put("ScanGatewayController#update", "KEY: per-gateway revocable credential scoped to its tenant (GatewayAuthenticator) [GET /api/v1/scan-gateway/update]");
+        REVIEWED.put("ScanGatewayController#updateFile", "KEY: per-gateway revocable credential scoped to its tenant (GatewayAuthenticator); serves only files in the verified list [GET /api/v1/scan-gateway/update/file/{id}]");
+        REVIEWED.put("ScanGatewayController#claim","KEY: per-gateway revocable credential scoped to its tenant (GatewayAuthenticator) [POST /api/v1/scan-gateway/jobs/claim]");
         REVIEWED.put("ScanGatewayController#status", "KEY: per-gateway revocable credential scoped to its tenant (GatewayAuthenticator) [POST /api/v1/scan-gateway/jobs/{jobId}/status]");
         REVIEWED.put("ScanGatewayController#jobDocument", "KEY: per-gateway revocable credential scoped to its tenant (GatewayAuthenticator) [POST /api/v1/scan-gateway]");
         REVIEWED.put("ScanGatewayController#sourceDocument", "KEY: per-gateway revocable credential scoped to its tenant (GatewayAuthenticator) [POST /api/v1/scan-gateway]");

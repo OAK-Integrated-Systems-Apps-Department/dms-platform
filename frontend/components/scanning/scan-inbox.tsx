@@ -64,7 +64,7 @@ export function ScanInbox() {
   return (
     <Panel title="Waiting to be filed">
       <p className="mb-3 text-[13px] text-muted-foreground">
-        These scans came from a scanner&apos;s scan-to-folder button. Choose a
+        These scans came from a scanner&apos;s scan to folder button. Choose a
         folder, document type and title for each one to make it a document. It
         is virus-checked at that point, and starts private to you.
       </p>

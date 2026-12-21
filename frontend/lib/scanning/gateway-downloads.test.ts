@@ -134,7 +134,7 @@ describe("presentation", () => {
   it("instructions cover install, pairing, upgrade and removal, and never send the client to Java, GitHub or a portable file", () => {
     for (const p of ALL) {
       const text = instructionsFor(p).join(" ")
-      expect(text, p.id).toMatch(/Connect an office/)
+      expect(text, p.id).toMatch(/Connect a gateway/)
       expect(text, p.id).toMatch(/upgrade/i)
       expect(text, p.id).toMatch(/remove|Uninstall/i)
       expect(text, p.id).toMatch(/Java is included|includes Java/)

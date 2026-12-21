@@ -46,6 +46,12 @@ class AppSupportTest {
     }
 
     @Test
+    void theRegValueIsOneArgumentEvenWithAFlag() {
+        assertThat(AppSupport.windowsRunValueArg(List.of("C:\\Program Files\\DMS\\DMS-Gateway.exe", "--background")))
+                .isEqualTo("\"\\\"C:\\Program Files\\DMS\\DMS-Gateway.exe\\\" \\\"--background\\\"\"");
+    }
+
+    @Test
     void nothingIsRegisteredWithoutAnythingToStart() {
         assertThat(AppSupport.installAutostart(List.of())).isFalse();
     }

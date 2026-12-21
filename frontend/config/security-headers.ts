@@ -96,7 +96,7 @@ export function contentSecurityPolicy(options: PolicyOptions): string {
 
 /** Capabilities the app does not use. Clipboard and fullscreen are intentionally absent (see the file header). */
 export const PERMISSIONS_POLICY = [
-  "camera=()",
+  "camera=(self)", // the document camera (My Documents > Camera); only this site, and the browser still asks the person
   "microphone=()",
   "geolocation=()",
   "payment=()",
