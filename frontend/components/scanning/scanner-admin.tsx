@@ -75,6 +75,7 @@ export function ScannerAdmin() {
   const { isTenantAdmin } = useIsTenantAdmin()
   return (
     <div className="flex flex-col gap-5">
+      <ScannersPanel onOpenFolders={() => setFoldersOpen(true)} />
       {isTenantAdmin && <GatewaysPanel />}
       {isTenantAdmin && (
         <details
