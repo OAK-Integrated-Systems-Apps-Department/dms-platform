@@ -30,9 +30,11 @@
         <java.version>17</java.version>
         <!-- Pinned above the Spring Boot 4.1.0 BOM to pick up fixed CRITICAL CVEs that the image scan
              (Trivy, gated in ci.yml and deploy.yml) reports: Tomcat (CVE-2026-65182, -65637, -65905,
-             -68525), Netty (CVE-2026-75595) and Spring MVC (CVE-2026-47884, -47890). Drop each pin
-             once the Boot parent ships at or above it. -->
-        <tomcat.version>11.0.25</tomcat.version>
+             -68525, -118028), Netty (CVE-2026-75595), Spring MVC (CVE-2026-47884, -47890) and
+             Apache HttpClient 5 (CVE-2026-71290, fixed in 5.6.4). Drop each pin once the Boot parent
+             ships at or above it. -->
+        <tomcat.version>11.0.30</tomcat.version>
+        <httpclient5.version>5.6.6</httpclient5.version>
         <netty.version>4.2.17.Final</netty.version>
         <spring-framework.version>7.0.9</spring-framework.version>
         <!-- Opt-in slow ITs (JUnit @Tag("perf")) stay out of the normal `verify`; `-Pperf` runs only them, see docs/relationships-user-guide.md -->
